@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { sendNewLeadNotificationEmail } from '@/lib/email/resend';
+import { verifyTurnstileToken } from '@/lib/security/turnstile';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const contactSchema = z.object({
@@ -12,23 +14,6 @@ const contactSchema = z.object({
   turnstile_token: z.string().optional(),
 });
 
-async function verifyTurnstile(token: string | undefined): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret || secret.includes('xxxx')) return true;
-  if (!token) return false;
-  try {
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret, response: token }),
-    });
-    const data = (await res.json()) as { success?: boolean };
-    return Boolean(data.success);
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: Request) {
   try {
     const raw = await request.json();
@@ -38,7 +23,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: msg }, { status: 400 });
     }
 
-    const turnstileOk = await verifyTurnstile(parsed.data.turnstile_token);
+    const turnstileOk = await verifyTurnstileToken(parsed.data.turnstile_token);
     if (!turnstileOk) {
       return NextResponse.json(
         { ok: false, error: 'Falha na verificação anti-spam.' },
@@ -61,6 +46,33 @@ export async function POST(request: Request) {
         { ok: false, error: 'Erro ao salvar mensagem.' },
         { status: 500 }
       );
+    }
+
+    let notifyTo = process.env.ADMIN_NOTIFICATION_EMAIL || '';
+    let contextLabel =
+      parsed.data.form_type === 'advertiser_lead' ? 'Interesse de Anunciante' : 'Contato Geral';
+
+    if (parsed.data.listing_id) {
+      const { data: lst } = await admin
+        .from('listings')
+        .select('title, public_email')
+        .eq('id', parsed.data.listing_id)
+        .maybeSingle();
+      if (lst) {
+        contextLabel = `Anúncio: ${lst.title}`;
+        if (lst.public_email) notifyTo = lst.public_email;
+      }
+    }
+
+    if (notifyTo) {
+      await sendNewLeadNotificationEmail({
+        to: notifyTo,
+        leadName: parsed.data.name,
+        leadEmail: parsed.data.email,
+        leadPhone: parsed.data.phone || null,
+        message: parsed.data.message,
+        contextLabel,
+      });
     }
 
     return NextResponse.json({

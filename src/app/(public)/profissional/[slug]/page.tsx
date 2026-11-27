@@ -11,6 +11,7 @@ import {
 } from '@/components/directory/tracked-contact-actions';
 import { VideoFacade } from '@/components/directory/video-facade';
 import { ContactForm } from '@/components/forms/contact-form';
+import { ReviewForm } from '@/components/forms/review-form';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { getListingBySlug } from '@/lib/data/repository';
@@ -288,7 +289,7 @@ export default async function ListingMiniSitePage({
           )}
 
           {/* Avaliações Verificadas */}
-          <Card>
+          <Card id="avaliar">
             <CardContent className="space-y-4 pt-6">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-xl font-semibold text-ink-strong">
@@ -337,6 +338,8 @@ export default async function ListingMiniSitePage({
                   Este perfil ainda não possui avaliações públicas moderadas.
                 </p>
               )}
+
+              <ReviewForm listingId={listing.id} listingTitle={listing.title} />
             </CardContent>
           </Card>
         </div>

@@ -33,7 +33,7 @@ export function SiteHeader() {
           </div>
         </Link>
 
-        <nav className="hidden items-center gap-6 md:flex">
+        <nav className="hidden items-center gap-5 md:flex">
           {NAV_LINKS.map((item) => (
             <Link
               key={item.href}
@@ -43,6 +43,12 @@ export function SiteHeader() {
               {item.label}
             </Link>
           ))}
+          <Link
+            href="/painel"
+            className="text-sm font-medium text-brand-primary hover:underline"
+          >
+            Painel
+          </Link>
           <Link
             href="/quero-ser-anunciante"
             className="inline-flex h-10 items-center justify-center rounded-xl bg-brand-primary px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-primary-hover"
@@ -74,6 +80,13 @@ export function SiteHeader() {
                 {item.label}
               </Link>
             ))}
+            <Link
+              href="/painel"
+              onClick={() => setOpen(false)}
+              className="rounded-lg px-2 py-2 text-sm font-medium text-brand-primary hover:bg-subtle"
+            >
+              Painel do Anunciante
+            </Link>
             <Link
               href="/quero-ser-anunciante"
               onClick={() => setOpen(false)}

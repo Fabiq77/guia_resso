@@ -1,0 +1,184 @@
+import 'server-only';
+
+interface SendEmailResult {
+  sent: boolean;
+  id?: string;
+  reason?: string;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function wrapEditorialEmail(title: string, bodyHtml: string): string {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://ressonantes.site';
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<body style="margin:0;padding:24px;background:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#161A1D;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;margin:0 auto;background:#FFFFFF;border:1px solid #E7E2D8;border-radius:16px;overflow:hidden;">
+    <tr>
+      <td style="padding:24px 28px;border-bottom:1px solid #E7E2D8;background:#0F3D3E;color:#FFFFFF;">
+        <p style="margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#E7D7B9;">Guia Comercial Ressonantes Quânticos</p>
+        <h1 style="margin:6px 0 0;font-size:20px;font-weight:600;">${escapeHtml(title)}</h1>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px;font-size:15px;line-height:1.6;color:#161A1D;">
+        ${bodyHtml}
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:18px 28px;border-top:1px solid #E7E2D8;background:#FAF8F5;font-size:12px;color:#525B63;">
+        <a href="${escapeHtml(siteUrl)}" style="color:#0F3D3E;text-decoration:none;font-weight:600;">Guia Ressonantes Quânticos</a> · Curadoria por Confiança
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendResendEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<SendEmailResult> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL || 'Guia Ressonantes <contato@ressonantes.site>';
+  if (!apiKey || apiKey.includes('xxxx')) {
+    return { sent: false, reason: 'RESEND_API_KEY_NOT_CONFIGURED' };
+  }
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+      }),
+    });
+    const data = (await res.json()) as { id?: string; message?: string };
+    if (!res.ok) {
+      return { sent: false, reason: data.message || `HTTP_${res.status}` };
+    }
+    return { sent: true, id: data.id };
+  } catch (err) {
+    return { sent: false, reason: err instanceof Error ? err.message : 'RESEND_NETWORK_ERROR' };
+  }
+}
+
+export async function sendReviewVerificationEmail(params: {
+  to: string;
+  reviewerName: string;
+  listingTitle: string;
+  confirmUrl: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Confirme sua avaliação para ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Confirme sua avaliação',
+      `<p>Olá, <strong>${escapeHtml(params.reviewerName)}</strong>.</p>
+       <p>Recebemos sua avaliação para <strong>${escapeHtml(params.listingTitle)}</strong>. Para validar que seu e-mail é real e enviar o depoimento para moderação, clique abaixo:</p>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.confirmUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Confirmar avaliação</a></p>
+       <p style="font-size:13px;color:#525B63;">Se você não enviou esta avaliação, pode ignorar este e-mail.</p>`
+    ),
+  });
+}
+
+export async function sendListingSubmittedEmail(params: {
+  to: string;
+  listingTitle: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Anúncio recebido para curadoria: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Recebemos seu anúncio para curadoria',
+      `<p>Seu anúncio <strong>${escapeHtml(params.listingTitle)}</strong> entrou na fila de curadoria humana.</p>
+       <p>Nenhuma cobrança é feita antes da aprovação. Assim que concluirmos a análise, você receberá um e-mail com os próximos passos.</p>`
+    ),
+  });
+}
+
+export async function sendListingApprovedForPaymentEmail(params: {
+  to: string;
+  listingTitle: string;
+  checkoutPageUrl: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Curadoria aprovada! Libere a publicação de ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Curadoria aprovada',
+      `<p>Parabéns! O anúncio <strong>${escapeHtml(params.listingTitle)}</strong> foi aprovado na curadoria.</p>
+       <p>Acesse o seu painel para escolher o pagamento (assinatura recorrente no cartão ou Pix avulso via Mercado Pago) e publicar imediatamente:</p>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.checkoutPageUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Ativar plano no Painel</a></p>`
+    ),
+  });
+}
+
+export async function sendListingPublishedEmail(params: {
+  to: string;
+  listingTitle: string;
+  publicUrl: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Seu anúncio está no ar: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Anúncio publicado no Guia',
+      `<p>Seu pagamento foi confirmado e <strong>${escapeHtml(params.listingTitle)}</strong> já está visível para buscas no Guia Ressonantes Quânticos.</p>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.publicUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Ver meu mini-site</a></p>`
+    ),
+  });
+}
+
+export async function sendRenewalReminderEmail(params: {
+  to: string;
+  listingTitle: string;
+  expiresAtIso: string;
+  renewUrl: string;
+}) {
+  const formattedDate = new Date(params.expiresAtIso).toLocaleDateString('pt-BR');
+  return sendResendEmail({
+    to: params.to,
+    subject: `Lembrete: seu plano de ${params.listingTitle} vence em ${formattedDate}`,
+    html: wrapEditorialEmail(
+      'Renovação de plano',
+      `<p>O período atual do anúncio <strong>${escapeHtml(params.listingTitle)}</strong> vence em <strong>${escapeHtml(formattedDate)}</strong>.</p>
+       <p>Para manter seu mini-site ativo sem interrupções, renove no seu painel:</p>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.renewUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Renovar agora</a></p>`
+    ),
+  });
+}
+
+export async function sendNewLeadNotificationEmail(params: {
+  to: string;
+  leadName: string;
+  leadEmail: string;
+  leadPhone: string | null;
+  message: string;
+  contextLabel: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Novo contato recebido (${params.contextLabel})`,
+    html: wrapEditorialEmail(
+      `Novo contato · ${params.contextLabel}`,
+      `<p><strong>Nome:</strong> ${escapeHtml(params.leadName)}</p>
+       <p><strong>E-mail:</strong> ${escapeHtml(params.leadEmail)}</p>
+       <p><strong>WhatsApp/Telefone:</strong> ${escapeHtml(params.leadPhone || 'Não informado')}</p>
+       <p><strong>Mensagem:</strong><br/>${escapeHtml(params.message).replace(/\n/g, '<br/>')}</p>`
+    ),
+  });
+}

@@ -3,8 +3,8 @@
 > Atualize este arquivo ao final de cada bloco/fase antes de encerrar ou trocar de janela de contexto.
 
 ## Estado Atual
-- **Fase atual:** Fase 2 + Integração Supabase ao vivo concluídas (zero dados mock) — pronto para **Fase 3** (Auth, `/painel` Anunciante, Reviews Verificados, Resend e Mercado Pago)
-- **Próximo passo:** Iniciar **Fase 3** (Login/Cadastro Supabase Auth + Dashboard `/painel` + Checkout/Webhook Mercado Pago + Resend).
+- **Fase atual:** Fase 3 concluída — pronto para **Fase 4** (Painel Admin `/admin`, Moderação, Ads Internos & Analytics Executivo)
+- **Próximo passo:** Abrir nova sessão (ou usar `/compact`) apontando para `c:\Users\Fabiana\resso\plataforma\` para implementar a **Fase 4** e a auditoria **Fase 5**.
 
 ---
 
@@ -33,10 +33,12 @@
 - [x] Repositório Git isolado conectado e publicado em `https://github.com/Fabiq77/guia_resso.git`
 
 ### Fase 3 — Dashboard do Anunciante, Reviews & Pagamentos
-- [ ] Auth Supabase + `/painel` (onboarding, checklist de qualidade, editor do anúncio, upload com trava do plano)
-- [ ] Fluxo Mercado Pago (Assinatura recorrente + Pix/Cartão avulso) + `/api/webhooks/mercadopago` (HMAC + idempotência)
-- [ ] E-mails transacionais Resend (aprovação, checkout, publicação, lembrete 5 dias, novo lead, review)
-- [ ] Reviews verificados (Turnstile + token e-mail + moderação + resposta do anunciante)
+- [x] `src/middleware.ts` + Supabase Auth (`/entrar`, `/cadastrar`, `/auth/callback`, `/auth/sair`)
+- [x] Dashboard `/painel` completo: visão geral + onboarding + checklist de qualidade, editor `/painel/anuncio` (com campos dinâmicos JSONB por categoria), mídia `/painel/midia` (upload Supabase Storage respeitando `max_photos`), `/painel/assinatura`, `/painel/avaliacoes` e `/painel/metricas` (7d/30d/90d)
+- [x] Reviews verificados (`POST /api/reviews` + Turnstile + token e-mail `/avaliacoes/confirmar` + resposta do anunciante em `/api/painel/reviews/[id]/reply`)
+- [x] Mercado Pago real (`POST /api/payments/checkout` curadoria-first + `POST /api/webhooks/mercadopago` com HMAC-SHA256 e idempotência em `payment_events`)
+- [x] E-mails transacionais Resend (`src/lib/email/resend.ts`) + Cron de lembrete 5 dias / expiração (`/api/cron/expirations`)
+- [x] `lint`, `build`, `typecheck` e testes HTTP ao vivo das travas de segurança aprovados
 
 ### Fase 4 — Painel Admin, Ads Internos & Analytics Completo
 - [ ] `/admin` (fila de curadoria, Cortesia manual, CRUD categorias/campos JSONB, CRUD planos/entitlements)
@@ -56,3 +58,4 @@
 - **2026-11-27 (Fase 1):** Projeto Next.js `15.5.29` (App Router, TypeScript strict, Tailwind v4) criado com Design System editorial, 3 migrations SQL/RLS/Storage/Seed em `supabase/migrations/`, clientes Supabase, helpers de entitlements/qualidade e `scripts/seed-supabase.ts`. `typecheck`, `lint` e `build` passaram com sucesso.
 - **2026-11-27 (Fase 2):** Site público completo construído com camada unificada Supabase + fallback local limpo (`migration/data/*.json` + `public/legacy-media/`), busca `/ache-aqui`, SEO programático (`/categoria/[slug]` e cidade), mini-sites `/profissional/[slug]` com `VideoFacade` e tracking, `/blog`, `/cupons`, `/quero-ser-anunciante`, páginas LGPD, `sitemap.xml`, `robots.txt` e APIs `/api/analytics/event` e `/api/contact`. `lint`, `build` e `typecheck` aprovados sem avisos.
 - **2026-11-27 (Conexão Supabase + GitHub):** Migration `202611270004_grants.sql` aplicada; `npm run seed:supabase` populou `25` perfis, `26` anúncios, `7` artigos e mídias WebP no Storage; todo código mock/fallback removido (`repository.ts` e `/api/contact` 100% Supabase real); repositório isolado publicado em `https://github.com/Fabiq77/guia_resso.git`.
+- **2026-11-27 (Fase 3):** Middleware Auth, `/entrar`, `/cadastrar`, Painel do Anunciante (`/painel`, `/painel/anuncio`, `/painel/midia`, `/painel/assinatura`, `/painel/avaliacoes`, `/painel/metricas`), Reviews verificados por token de e-mail, Resend transacional, Checkout + Webhook HMAC Mercado Pago e Cron de expiração implementados sem mocks. `lint`, `build`, `typecheck` e verificação HTTP ao vivo aprovados.
