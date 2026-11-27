@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { isSupabaseConfigured } from '@/lib/data/repository';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const eventSchema = z.object({
-  listing_id: z.string().min(1).max(120),
+  listing_id: z.string().uuid(),
   campaign_id: z.string().uuid().optional().nullable(),
   event_type: z.enum([
     'listing_view',
@@ -27,15 +26,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
 
-    const uuidCheck = z.string().uuid().safeParse(parsed.data.listing_id);
-    if (isSupabaseConfigured() && uuidCheck.success) {
-      const admin = createAdminClient();
-      await admin.from('analytics_events').insert({
-        listing_id: uuidCheck.data,
-        campaign_id: parsed.data.campaign_id ?? null,
-        event_type: parsed.data.event_type,
-        referrer_path: parsed.data.referrer_path ?? null,
-      });
+    const admin = createAdminClient();
+    const { error } = await admin.from('analytics_events').insert({
+      listing_id: parsed.data.listing_id,
+      campaign_id: parsed.data.campaign_id ?? null,
+      event_type: parsed.data.event_type,
+      referrer_path: parsed.data.referrer_path ?? null,
+    });
+
+    if (error) {
+      return NextResponse.json({ ok: false }, { status: 500 });
     }
 
     return NextResponse.json({ ok: true }, { status: 202 });

@@ -34,4 +34,4 @@ Antes de planejar ou editar código em qualquer sessão futura, leia nesta ordem
 4. **Core Web Vitals ≥ 90 (Mobile & Desktop):** Server Components por padrão, `next/image` WebP/AVIF, vídeos YouTube/Vimeo via *lazy facade* (sem iframe pesado no load inicial), fontes via `next/font/google`, zero scripts bloqueantes.
 5. **SEO Programático:** `Metadata` dinâmico, `sitemap.ts`, `robots.ts`, JSON-LD (`ProfessionalService`, `AggregateRating`, `BlogPosting`, `BreadcrumbList`).
 6. **Estética Editorial Autoral (Light-first):** `#FAF8F5` + `#0F3D3E` + `#C58B3A`, `Fraunces` + `Plus Jakarta Sans`. **Proibido** visual roxo/neon genérico de IA.
-7. **Sem alucinações e sem código não testado:** sempre atualizar `docs/PROGRESS.md` ao concluir cada marco com o que foi verificado.
+7. **Sem alucinações, sem dados mock e sem código não testado:** nunca usar dados fictícios, mocks ou fallbacks simulados no código da aplicação (100% dados reais do Supabase); sempre atualizar `docs/PROGRESS.md` ao concluir cada marco com o que foi verificado.

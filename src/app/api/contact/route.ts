@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { isSupabaseConfigured } from '@/lib/data/repository';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const contactSchema = z.object({
   form_type: z.enum(['contact', 'listing_inquiry', 'advertiser_lead']),
-  listing_id: z.string().nullable().optional(),
+  listing_id: z.string().uuid().nullable().optional(),
   name: z.string().trim().min(2, 'Informe seu nome completo').max(120),
   email: z.string().trim().email('E-mail inválido').max(160),
   phone: z.string().trim().max(40).optional().default(''),
@@ -47,36 +46,26 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isSupabaseConfigured()) {
-      const admin = createAdminClient();
-      const uuidListing = z.string().uuid().safeParse(parsed.data.listing_id);
-      const { error } = await admin.from('contact_submissions').insert({
-        form_type: parsed.data.form_type,
-        listing_id: uuidListing.success ? uuidListing.data : null,
-        name: parsed.data.name,
-        email: parsed.data.email,
-        phone: parsed.data.phone || null,
-        message: parsed.data.message,
-      });
+    const admin = createAdminClient();
+    const { error } = await admin.from('contact_submissions').insert({
+      form_type: parsed.data.form_type,
+      listing_id: parsed.data.listing_id ?? null,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      phone: parsed.data.phone || null,
+      message: parsed.data.message,
+    });
 
-      if (error) {
-        return NextResponse.json(
-          { ok: false, error: 'Erro ao salvar mensagem.' },
-          { status: 500 }
-        );
-      }
-
-      return NextResponse.json({
-        ok: true,
-        message: 'Sua mensagem foi registrada e enviada com sucesso.',
-      });
+    if (error) {
+      return NextResponse.json(
+        { ok: false, error: 'Erro ao salvar mensagem.' },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({
       ok: true,
-      preview: true,
-      message:
-        'Modo preview ativo (sem .env.local do Supabase ainda): validação aprovada e mensagem simulada com sucesso.',
+      message: 'Sua mensagem foi registrada e enviada com sucesso.',
     });
   } catch {
     return NextResponse.json({ ok: false, error: 'Requisição inválida.' }, { status: 400 });

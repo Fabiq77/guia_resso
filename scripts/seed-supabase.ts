@@ -130,7 +130,7 @@ async function main() {
     if (!relWebp) return null;
     const abs = path.join(mediaRoot, relWebp.replace(/\//g, path.sep));
     if (!fs.existsSync(abs)) return null;
-    const storagePath = `legacy/${relWebp.replace(/\\/g, '/')}`;
+    const storagePath = `legacy/${relWebp.replace(/\\/g, '/').replace(/[^a-zA-Z0-9/._-]/g, '-')}`;
     const fileBytes = fs.readFileSync(abs);
     const { error } = await supabase.storage
       .from(bucket)
