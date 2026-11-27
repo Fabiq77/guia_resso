@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F2EEE7;
+  --color-hairline: #E7E2D8;
+  --color-brand-primary: #0F3D3E;
+  --color-brand-primary-hover: #0A2C2D;
+  --color-brand-accent: #C58B3A;
+  --color-ink-strong: #161A1D;
+  --color-ink-muted: #525B63;
+  --color-status-success: #1E6F50;
+  --color-status-warning: #B26A1D;
+  --color-status-danger: #A6342F;
+
+  --font-serif: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink-strong);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink-strong);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+  }
+}
+
+.glass-bar {
+  background-color: rgba(250, 248, 245, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--color-hairline);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
