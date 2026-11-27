@@ -143,6 +143,67 @@ export async function sendListingPublishedEmail(params: {
   });
 }
 
+export async function sendListingCourtesyPublishedEmail(params: {
+  to: string;
+  listingTitle: string;
+  publicUrl: string;
+  courtesyUntilIso?: string | null;
+}) {
+  const courtesyNote = params.courtesyUntilIso
+    ? `<p>Sua cortesia está ativa até <strong>${escapeHtml(new Date(params.courtesyUntilIso).toLocaleDateString('pt-BR'))}</strong>.</p>`
+    : '<p>Sua publicação foi liberada como <strong>Cortesia</strong> pela curadoria do Guia.</p>';
+
+  return sendResendEmail({
+    to: params.to,
+    subject: `Publicação liberada (Cortesia): ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Anúncio publicado como Cortesia',
+      `<p>A curadoria liberou a publicação do anúncio <strong>${escapeHtml(params.listingTitle)}</strong> no Guia Ressonantes Quânticos.</p>
+       ${courtesyNote}
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.publicUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Ver meu mini-site</a></p>`
+    ),
+  });
+}
+
+export async function sendListingChangesRequestedEmail(params: {
+  to: string;
+  listingTitle: string;
+  reviewNotes: string;
+  editUrl: string;
+}) {
+  return sendResendEmail({
+    to: params.to,
+    subject: `Ajustes solicitados na curadoria: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Ajustes solicitados no seu anúncio',
+      `<p>Nossa curadoria revisou <strong>${escapeHtml(params.listingTitle)}</strong> e pediu alguns ajustes antes da aprovação:</p>
+       <blockquote style="margin:16px 0;padding:12px 16px;border-left:3px solid #C58B3A;background:#FAF8F5;color:#161A1D;">${escapeHtml(params.reviewNotes).replace(/\n/g, '<br/>')}</blockquote>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.editUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Editar e reenviar anúncio</a></p>`
+    ),
+  });
+}
+
+export async function sendListingRejectedEmail(params: {
+  to: string;
+  listingTitle: string;
+  reviewNotes?: string | null;
+}) {
+  const noteBlock = params.reviewNotes
+    ? `<blockquote style="margin:16px 0;padding:12px 16px;border-left:3px solid #A6342F;background:#FAF8F5;color:#161A1D;">${escapeHtml(params.reviewNotes).replace(/\n/g, '<br/>')}</blockquote>`
+    : '';
+
+  return sendResendEmail({
+    to: params.to,
+    subject: `Resultado da curadoria: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      'Anúncio não aprovado na curadoria',
+      `<p>No momento, o anúncio <strong>${escapeHtml(params.listingTitle)}</strong> não atendeu aos critérios editoriais do Guia Ressonantes Quânticos.</p>
+       ${noteBlock}
+       <p style="font-size:13px;color:#525B63;">Nenhuma cobrança foi realizada. Caso tenha dúvidas, responda a este e-mail ou fale com nossa equipe pela página de contato.</p>`
+    ),
+  });
+}
+
 export async function sendRenewalReminderEmail(params: {
   to: string;
   listingTitle: string;

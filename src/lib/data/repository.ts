@@ -4,6 +4,7 @@ import path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import type {
   BlogPost,
+  CampaignPlacement,
   Category,
   Listing,
   Plan,
@@ -11,6 +12,7 @@ import type {
   Profile,
 } from '@/types/database';
 import { resolveListingEntitlements } from '@/lib/entitlements';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { slugify, stripLegacyShortcodes } from '@/lib/utils';
 
 export interface ReviewItem {
@@ -92,6 +94,15 @@ export interface LegalPageData {
   slug: string;
   content_text: string;
   published_at: string;
+}
+
+export interface ActiveCampaignItem {
+  campaign_id: string;
+  placement: CampaignPlacement;
+  priority: number;
+  starts_at: string;
+  ends_at: string;
+  listing: ListingSummary;
 }
 
 function getPublicSupabase() {
@@ -500,4 +511,173 @@ export async function getAllSitemapEntries() {
     posts,
     catCityPairs: Array.from(catCityPairs.values()),
   };
+}
+
+export async function getActiveCampaigns(
+  placement: CampaignPlacement,
+  options?: { categorySlug?: string; limit?: number }
+): Promise<ActiveCampaignItem[]> {
+  try {
+    const supabase = getPublicSupabase();
+    const nowIso = new Date().toISOString();
+
+    const { data, error } = await supabase
+      .from('featured_campaigns')
+      .select(
+        `
+        id, placement, priority, starts_at, ends_at,
+        listing:listings(
+          id, title, slug, status, short_description, profession, practice_areas, service_mode,
+          city, state, country, session_price, cover_image_url, featured, is_courtesy,
+          entitlement_overrides,
+          category:categories(name, slug),
+          plan:plans(slug, entitlements)
+        )
+      `
+      )
+      .eq('placement', placement)
+      .eq('active', true)
+      .lte('starts_at', nowIso)
+      .gte('ends_at', nowIso)
+      .order('priority', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (error || !data || data.length === 0) return [];
+
+    type JoinedListingRow = {
+      id: string;
+      title: string;
+      slug: string;
+      status: string;
+      short_description: string | null;
+      profession: string | null;
+      practice_areas: string[] | null;
+      service_mode: string[] | null;
+      city: string | null;
+      state: string | null;
+      country: string | null;
+      session_price: string | null;
+      cover_image_url: string | null;
+      featured: boolean;
+      is_courtesy: boolean;
+      entitlement_overrides: Partial<PlanEntitlements> | null;
+      category: { name: string; slug: string } | { name: string; slug: string }[] | null;
+      plan:
+        | { slug: string; entitlements: PlanEntitlements }
+        | { slug: string; entitlements: PlanEntitlements }[]
+        | null;
+    };
+
+    type JoinedRow = {
+      id: string;
+      placement: CampaignPlacement;
+      priority: number;
+      starts_at: string;
+      ends_at: string;
+      listing: JoinedListingRow | JoinedListingRow[] | null;
+    };
+
+    const catFilter = options?.categorySlug?.trim().toLowerCase() || null;
+    const matched: { row: JoinedRow; listing: JoinedListingRow }[] = [];
+
+    for (const raw of data as unknown as JoinedRow[]) {
+      const lst = Array.isArray(raw.listing) ? raw.listing[0] : raw.listing;
+      if (!lst || lst.status !== 'published') continue;
+      const cat = Array.isArray(lst.category) ? lst.category[0] : lst.category;
+      if (catFilter && cat?.slug?.toLowerCase() !== catFilter) continue;
+      matched.push({ row: raw, listing: lst });
+    }
+
+    if (matched.length === 0) return [];
+
+    const sliced = matched.slice(0, options?.limit ?? 2);
+    const listingIds = sliced.map((m) => m.listing.id);
+    const { data: revRows } = await supabase
+      .from('reviews')
+      .select('listing_id, rating')
+      .eq('status', 'approved')
+      .in('listing_id', listingIds);
+
+    const revStats = new Map<string, { sum: number; count: number }>();
+    for (const r of revRows ?? []) {
+      const cur = revStats.get(r.listing_id) ?? { sum: 0, count: 0 };
+      cur.sum += r.rating;
+      cur.count += 1;
+      revStats.set(r.listing_id, cur);
+    }
+
+    return sliced.map(({ row, listing }) => {
+      const cat = Array.isArray(listing.category) ? listing.category[0] : listing.category;
+      const plan = Array.isArray(listing.plan) ? listing.plan[0] : listing.plan;
+      const ent = resolveListingEntitlements(
+        plan as Pick<Plan, 'entitlements'> | null,
+        listing.entitlement_overrides
+      );
+      const rs = revStats.get(listing.id);
+
+      return {
+        campaign_id: row.id,
+        placement: row.placement,
+        priority: row.priority,
+        starts_at: row.starts_at,
+        ends_at: row.ends_at,
+        listing: {
+          id: listing.id,
+          title: listing.title,
+          slug: listing.slug,
+          short_description: listing.short_description,
+          profession: listing.profession,
+          practice_areas: listing.practice_areas ?? [],
+          service_mode: listing.service_mode ?? [],
+          city: listing.city,
+          state: listing.state,
+          country: listing.country ?? 'Brasil',
+          session_price: listing.session_price,
+          cover_image_url: listing.cover_image_url,
+          featured: listing.featured,
+          is_courtesy: listing.is_courtesy,
+          category_slug: cat?.slug ?? null,
+          category_name: cat?.name ?? null,
+          plan_slug: plan?.slug ?? null,
+          verified_badge: ent.verified_badge,
+          search_boost: ent.search_boost,
+          rating_avg: rs ? Number((rs.sum / rs.count).toFixed(1)) : null,
+          reviews_count: rs?.count ?? 0,
+        },
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function logSearchQuery(params: {
+  query?: string;
+  categorySlug?: string;
+  city?: string;
+  serviceMode?: string;
+  resultsCount: number;
+}): Promise<void> {
+  try {
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      return;
+    }
+    const admin = createAdminClient();
+    const queryText = params.query?.trim().slice(0, 200) || null;
+    const categorySlug = params.categorySlug?.trim().slice(0, 100) || null;
+    const city = params.city?.trim().slice(0, 100) || null;
+    const serviceMode = params.serviceMode?.trim().slice(0, 40) || null;
+
+    if (!queryText && !categorySlug && !city && !serviceMode) return;
+
+    await admin.from('search_queries').insert({
+      query_text: queryText,
+      category_slug: categorySlug,
+      city,
+      service_mode: serviceMode,
+      results_count: Math.max(0, params.resultsCount),
+    });
+  } catch {
+    // Telemetry should never interrupt search rendering
+  }
 }

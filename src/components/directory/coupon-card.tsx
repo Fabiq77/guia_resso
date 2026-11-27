@@ -12,6 +12,30 @@ export function CouponCard({ coupon }: { coupon: CouponItem }) {
 
   async function handleCopy() {
     if (!coupon.code) return;
+    if (coupon.listing_id) {
+      const payload = JSON.stringify({
+        listing_id: coupon.listing_id,
+        event_type: 'coupon_click',
+        referrer_path: typeof window !== 'undefined' ? window.location.pathname : null,
+      });
+      try {
+        if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+          navigator.sendBeacon(
+            '/api/analytics/event',
+            new Blob([payload], { type: 'application/json' })
+          );
+        } else {
+          void fetch('/api/analytics/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true,
+          });
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
     try {
       await navigator.clipboard.writeText(coupon.code);
       setCopied(true);

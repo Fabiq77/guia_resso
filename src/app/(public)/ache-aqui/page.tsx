@@ -2,10 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ListingCard } from '@/components/directory/listing-card';
 import { SearchBar } from '@/components/directory/search-bar';
+import { SponsoredSlot } from '@/components/directory/sponsored-slot';
 import { Badge } from '@/components/ui/badge';
 import {
+  getActiveCampaigns,
   getCategoriesWithCounts,
   getFilterFacets,
+  logSearchQuery,
   searchListings,
 } from '@/lib/data/repository';
 
@@ -27,7 +30,7 @@ export default async function AcheAquiPage({
   }>;
 }) {
   const sp = await searchParams;
-  const [categories, facets, results] = await Promise.all([
+  const [categories, facets, results, searchCampaigns] = await Promise.all([
     getCategoriesWithCounts(),
     getFilterFacets(),
     searchListings({
@@ -37,9 +40,19 @@ export default async function AcheAquiPage({
       city: sp.cidade,
       mode: sp.modalidade,
     }),
+    getActiveCampaigns('search_top', { categorySlug: sp.categoria, limit: 2 }),
   ]);
 
   const hasFilters = Boolean(sp.q || sp.categoria || sp.estado || sp.cidade || sp.modalidade);
+  if (hasFilters) {
+    await logSearchQuery({
+      query: sp.q,
+      categorySlug: sp.categoria,
+      city: sp.cidade || sp.estado,
+      serviceMode: sp.modalidade,
+      resultsCount: results.length,
+    });
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
@@ -122,6 +135,12 @@ export default async function AcheAquiPage({
           </div>
         )}
       </div>
+
+      {searchCampaigns.length > 0 && (
+        <div className="mt-6">
+          <SponsoredSlot campaigns={searchCampaigns} placement="search_top" />
+        </div>
+      )}
 
       {results.length > 0 ? (
         <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

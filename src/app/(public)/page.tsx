@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import { ListingCard } from '@/components/directory/listing-card';
 import { SearchBar } from '@/components/directory/search-bar';
+import { SponsoredSlot } from '@/components/directory/sponsored-slot';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  getActiveCampaigns,
   getBlogPosts,
   getCategoriesWithCounts,
   getFeaturedListings,
@@ -57,10 +59,11 @@ function CategoryIcon({ icon }: { icon: string | null }) {
 }
 
 export default async function HomePage() {
-  const [categories, featuredListings, blogPosts] = await Promise.all([
+  const [categories, featuredListings, blogPosts, homeCampaigns] = await Promise.all([
     getCategoriesWithCounts(),
     getFeaturedListings(6),
     getBlogPosts(),
+    getActiveCampaigns('home_top', { limit: 2 }),
   ]);
 
   const latestPosts = blogPosts.slice(0, 3);
@@ -111,6 +114,11 @@ export default async function HomePage() {
 
       {/* 8 Categorias Macro */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        {homeCampaigns.length > 0 && (
+          <div className="mb-12">
+            <SponsoredSlot campaigns={homeCampaigns} placement="home_top" />
+          </div>
+        )}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-serif text-2xl font-semibold text-ink-strong sm:text-3xl">

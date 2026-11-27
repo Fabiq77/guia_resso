@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListingCard } from '@/components/directory/listing-card';
 import { SearchBar } from '@/components/directory/search-bar';
+import { SponsoredSlot } from '@/components/directory/sponsored-slot';
 import { Badge } from '@/components/ui/badge';
 import {
+  getActiveCampaigns,
   getCategoriesWithCounts,
   getCategoryBySlug,
   searchListings,
@@ -32,10 +34,11 @@ export default async function CategoryPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [category, allCategories, listings] = await Promise.all([
+  const [category, allCategories, listings, categoryCampaigns] = await Promise.all([
     getCategoryBySlug(slug),
     getCategoriesWithCounts(),
     searchListings({ category: slug }),
+    getActiveCampaigns('category_banner', { categorySlug: slug, limit: 2 }),
   ]);
 
   if (!category) notFound();
@@ -115,6 +118,12 @@ export default async function CategoryPage({
               {c.label}
             </Link>
           ))}
+        </div>
+      )}
+
+      {categoryCampaigns.length > 0 && (
+        <div className="mt-7">
+          <SponsoredSlot campaigns={categoryCampaigns} placement="category_banner" />
         </div>
       )}
 

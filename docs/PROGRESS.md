@@ -3,8 +3,8 @@
 > Atualize este arquivo ao final de cada bloco/fase antes de encerrar ou trocar de janela de contexto.
 
 ## Estado Atual
-- **Fase atual:** Fase 3 concluída — pronto para **Fase 4** (Painel Admin `/admin`, Moderação, Ads Internos & Analytics Executivo)
-- **Próximo passo:** Abrir nova sessão (ou usar `/compact`) apontando para `c:\Users\Fabiana\resso\plataforma\` para implementar a **Fase 4** e a auditoria **Fase 5**.
+- **Fase atual:** Fase 4 concluída — pronto para **Fase 5** (Auditoria Final, Core Web Vitals & Deploy Comercial)
+- **Próximo passo:** Promover usuário admin (`npm run promote:admin -- seu@email.com`), validar fluxos ponta a ponta e executar a **Fase 5** (Lighthouse Mobile/Desktop ≥ 90, testes RLS/Mercado Pago Sandbox e deploy na Vercel Pro).
 
 ---
 
@@ -41,9 +41,9 @@
 - [x] `lint`, `build`, `typecheck` e testes HTTP ao vivo das travas de segurança aprovados
 
 ### Fase 4 — Painel Admin, Ads Internos & Analytics Completo
-- [ ] `/admin` (fila de curadoria, Cortesia manual, CRUD categorias/campos JSONB, CRUD planos/entitlements)
-- [ ] Gestão de campanhas de Ads internos (`featured_campaigns`) com tracking de impressões/cliques
-- [ ] Dashboard Analytics completo (funil, receita, top anúncios/categorias, buscas sem resultado)
+- [x] `/admin` (fila de curadoria, Cortesia manual, CRUD categorias/campos JSONB, CRUD planos/entitlements)
+- [x] Gestão de campanhas de Ads internos (`featured_campaigns`) com tracking de impressões/cliques
+- [x] Dashboard Analytics completo (funil, receita, top anúncios/categorias, buscas sem resultado)
 
 ### Fase 5 — Verificação Final, Core Web Vitals & Deploy
 - [ ] `npm run lint && npm run typecheck && npm run build` passando sem erros
@@ -59,3 +59,4 @@
 - **2026-11-27 (Fase 2):** Site público completo construído com camada unificada Supabase + fallback local limpo (`migration/data/*.json` + `public/legacy-media/`), busca `/ache-aqui`, SEO programático (`/categoria/[slug]` e cidade), mini-sites `/profissional/[slug]` com `VideoFacade` e tracking, `/blog`, `/cupons`, `/quero-ser-anunciante`, páginas LGPD, `sitemap.xml`, `robots.txt` e APIs `/api/analytics/event` e `/api/contact`. `lint`, `build` e `typecheck` aprovados sem avisos.
 - **2026-11-27 (Conexão Supabase + GitHub):** Migration `202611270004_grants.sql` aplicada; `npm run seed:supabase` populou `25` perfis, `26` anúncios, `7` artigos e mídias WebP no Storage; todo código mock/fallback removido (`repository.ts` e `/api/contact` 100% Supabase real); repositório isolado publicado em `https://github.com/Fabiq77/guia_resso.git`.
 - **2026-11-27 (Fase 3):** Middleware Auth, `/entrar`, `/cadastrar`, Painel do Anunciante (`/painel`, `/painel/anuncio`, `/painel/midia`, `/painel/assinatura`, `/painel/avaliacoes`, `/painel/metricas`), Reviews verificados por token de e-mail, Resend transacional, Checkout + Webhook HMAC Mercado Pago e Cron de expiração implementados sem mocks. `lint`, `build`, `typecheck` e verificação HTTP ao vivo aprovados.
+- **2026-11-27 (Fase 4):** Painel Administrativo completo (`/admin`, `/admin/anuncios`, `/admin/campanhas`, `/admin/avaliacoes`, `/admin/categorias`, `/admin/planos`, `/admin/blog`, `/admin/cupons`, `/admin/mensagens`) com dupla barreira de acesso (`requireAdminPage` + `requireAdminApi` retornando 401/403), APIs REST `/api/admin/**` com validação Zod e revalidação ISR, e-mails Resend de Cortesia/Ajustes/Recusa, script CLI `npm run promote:admin`, Ads internos (`SponsoredSlot` em `/`, `/ache-aqui` e `/categoria/[slug]` com `IntersectionObserver` + `ad_impression`/`ad_click`), telemetria real de buscas em `search_queries` e cliques em cupons (`coupon_click`), além de Dashboard Analytics Executivo em SVG/CSS leve. `npm run typecheck`, `npm run lint` e `npm run build` (`103 kB` First Load JS compartilhado) aprovados sem avisos; verificação Supabase ao vivo confirmou RLS em 13/13 tabelas, 3 buckets Storage e `202611270004_grants.sql` sincronizado; `fabianagrq@gmail.com` provisionado e promovido a `role='admin'`; bateria E2E autenticada aprovada (`SUITE_A_ANON`, `SUITE_B_ADVERTISER_BLOCKED` 307/403, `SUITE_C_ADMIN_PAGES` 10/10 com 200 e `SUITE_C_ADMIN_CRUD` com Campaigns + Home Ad + Analytics + Categories + Coupons + Blog).
