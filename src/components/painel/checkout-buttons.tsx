@@ -118,8 +118,34 @@ export function CheckoutButtons({
                 >
                   {loadingKey === `${plan.id}:one_time_30`
                     ? 'Abrindo Checkout...'
-                    : 'Pix / Cartão Avulso (30d)'}
+                    : 'Pix / Cartão Avulso (30 dias)'}
                 </Button>
+                {plan.price_quarterly_cents && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!canPay || loadingKey !== null}
+                    onClick={() => startCheckout(plan.id, 'one_time_90')}
+                  >
+                    {loadingKey === `${plan.id}:one_time_90`
+                      ? 'Abrindo Checkout...'
+                      : `Trimestral 90d · ${formatCurrencyBRL(plan.price_quarterly_cents)}`}
+                  </Button>
+                )}
+                {plan.price_yearly_cents && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!canPay || loadingKey !== null}
+                    onClick={() => startCheckout(plan.id, 'one_time_365')}
+                  >
+                    {loadingKey === `${plan.id}:one_time_365`
+                      ? 'Abrindo Checkout...'
+                      : `Anual 365d · ${formatCurrencyBRL(plan.price_yearly_cents)}`}
+                  </Button>
+                )}
               </div>
             </div>
           );

@@ -1,21 +1,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Building2,
-  Briefcase,
-  CheckCircle2,
-  GraduationCap,
-  HeartPulse,
-  Scale,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Stethoscope,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { CategoryIcon } from '@/components/directory/category-icon';
 import { ListingCard } from '@/components/directory/listing-card';
 import { SearchBar } from '@/components/directory/search-bar';
 import { SponsoredSlot } from '@/components/directory/sponsored-slot';
+import { SpotlightBanner } from '@/components/directory/spotlight-banner';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -24,6 +14,7 @@ import {
   getCategoriesWithCounts,
   getFeaturedListings,
 } from '@/lib/data/repository';
+import { resolveCategoryPalette } from '@/lib/theme/category-palettes';
 
 export const revalidate = 300;
 
@@ -36,28 +27,6 @@ const INTENT_CHIPS = [
   { label: 'Inglês Particular', q: 'inglês' },
 ];
 
-function CategoryIcon({ icon }: { icon: string | null }) {
-  const cls = 'h-5 w-5 text-brand-primary';
-  switch (icon) {
-    case 'heart-pulse':
-      return <HeartPulse className={cls} />;
-    case 'stethoscope':
-      return <Stethoscope className={cls} />;
-    case 'scale':
-      return <Scale className={cls} />;
-    case 'building-2':
-      return <Building2 className={cls} />;
-    case 'sparkles':
-      return <Sparkles className={cls} />;
-    case 'graduation-cap':
-      return <GraduationCap className={cls} />;
-    case 'shopping-bag':
-      return <ShoppingBag className={cls} />;
-    default:
-      return <Briefcase className={cls} />;
-  }
-}
-
 export default async function HomePage() {
   const [categories, featuredListings, blogPosts, homeCampaigns] = await Promise.all([
     getCategoriesWithCounts(),
@@ -67,6 +36,8 @@ export default async function HomePage() {
   ]);
 
   const latestPosts = blogPosts.slice(0, 3);
+  const spotlightCampaign = homeCampaigns[0] ?? null;
+  const spotlightListing = spotlightCampaign?.listing ?? featuredListings[0] ?? null;
 
   return (
     <div className="bg-canvas">
@@ -114,9 +85,16 @@ export default async function HomePage() {
 
       {/* 8 Categorias Macro */}
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-        {homeCampaigns.length > 0 && (
-          <div className="mb-12">
-            <SponsoredSlot campaigns={homeCampaigns} placement="home_top" />
+        {spotlightListing && (
+          <div className="mb-12 space-y-5">
+            <SpotlightBanner
+              listing={spotlightListing}
+              campaignId={spotlightCampaign?.campaign_id}
+              eyebrow={spotlightCampaign ? 'Destaque Patrocinado' : 'Profissional em Evidência'}
+            />
+            {homeCampaigns.length > 1 && (
+              <SponsoredSlot campaigns={homeCampaigns.slice(1)} placement="home_top" />
+            )}
           </div>
         )}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -125,7 +103,7 @@ export default async function HomePage() {
               Explore por segmento
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Páginas dedicadas com filtros e informações específicas de cada área.
+              Páginas dedicadas com paleta, filtros e informações específicas de cada área.
             </p>
           </div>
           <Link
@@ -137,28 +115,41 @@ export default async function HomePage() {
         </div>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              href={`/categoria/${cat.slug}`}
-              className="group rounded-2xl border border-hairline bg-surface p-5 shadow-[0_1px_2px_rgba(22,26,29,0.03)] transition-transform duration-150 hover:-translate-y-0.5 hover:border-brand-primary/40"
-            >
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-subtle">
-                  <CategoryIcon icon={cat.icon} />
-                </span>
-                <span className="text-xs font-medium text-ink-muted tabular-nums">
-                  {cat.listings_count} {cat.listings_count === 1 ? 'perfil' : 'perfis'}
-                </span>
-              </div>
-              <h3 className="mt-4 font-serif text-lg font-semibold text-ink-strong group-hover:text-brand-primary">
-                {cat.name}
-              </h3>
-              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-                {cat.description}
-              </p>
-            </Link>
-          ))}
+          {categories.map((cat) => {
+            const pal = resolveCategoryPalette(cat);
+            return (
+              <Link
+                key={cat.id}
+                href={`/categoria/${cat.slug}`}
+                className="group rounded-2xl border border-hairline bg-surface p-5 shadow-[0_1px_2px_rgba(22,26,29,0.03)] transition-transform duration-150 hover:-translate-y-0.5 hover:border-brand-primary/40"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl"
+                    style={{
+                      backgroundColor: pal.soft_bg,
+                      border: `1px solid ${pal.border_tint}`,
+                    }}
+                  >
+                    <CategoryIcon
+                      icon={cat.icon}
+                      className="h-5 w-5"
+                      style={{ color: pal.hero_bg }}
+                    />
+                  </span>
+                  <span className="text-xs font-medium text-ink-muted tabular-nums">
+                    {cat.listings_count} {cat.listings_count === 1 ? 'perfil' : 'perfis'}
+                  </span>
+                </div>
+                <h3 className="mt-4 font-serif text-lg font-semibold text-ink-strong group-hover:text-brand-primary">
+                  {cat.name}
+                </h3>
+                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                  {cat.description}
+                </p>
+              </Link>
+            );
+          })}
         </div>
       </section>
 

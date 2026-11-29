@@ -243,3 +243,108 @@ export async function sendNewLeadNotificationEmail(params: {
     ),
   });
 }
+
+export async function sendNewBookingOwnerEmail(params: {
+  to: string;
+  listingTitle: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  serviceName: string;
+  serviceMode: string;
+  startsAtIso: string;
+  status: 'pending' | 'confirmed';
+  panelUrl: string;
+}) {
+  const formattedDate = new Date(params.startsAtIso).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+  return sendResendEmail({
+    to: params.to,
+    subject: `Novo agendamento: ${params.serviceName} (${params.listingTitle})`,
+    html: wrapEditorialEmail(
+      params.status === 'confirmed'
+        ? 'Novo agendamento confirmado'
+        : 'Nova solicitação de agendamento',
+      `<p><strong>Anúncio:</strong> ${escapeHtml(params.listingTitle)}</p>
+       <p><strong>Serviço:</strong> ${escapeHtml(params.serviceName)} (${escapeHtml(params.serviceMode)})</p>
+       <p><strong>Data/Horário:</strong> ${escapeHtml(formattedDate)}</p>
+       <p><strong>Cliente:</strong> ${escapeHtml(params.clientName)} · ${escapeHtml(params.clientPhone)} · ${escapeHtml(params.clientEmail)}</p>
+       <p style="margin:24px 0;"><a href="${escapeHtml(params.panelUrl)}" style="display:inline-block;padding:12px 22px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;">Gerenciar no Painel</a></p>`
+    ),
+  });
+}
+
+export async function sendBookingCreatedClientEmail(params: {
+  to: string;
+  clientName: string;
+  listingTitle: string;
+  serviceName: string;
+  startsAtIso: string;
+  status: 'pending' | 'confirmed';
+  instructions?: string | null;
+  googleCalendarUrl: string;
+  icsUrl: string;
+  cancelUrl: string;
+}) {
+  const formattedDate = new Date(params.startsAtIso).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+  const instHtml = params.instructions
+    ? `<p style="padding:12px 14px;background:#FAF8F5;border:1px solid #E7E2D8;border-radius:10px;"><strong>Instruções do profissional:</strong><br/>${escapeHtml(params.instructions).replace(/\n/g, '<br/>')}</p>`
+    : '';
+  return sendResendEmail({
+    to: params.to,
+    subject:
+      params.status === 'confirmed'
+        ? `Agendamento confirmado: ${params.listingTitle}`
+        : `Solicitação recebida: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      params.status === 'confirmed' ? 'Agendamento confirmado' : 'Solicitação de horário recebida',
+      `<p>Olá, <strong>${escapeHtml(params.clientName)}</strong>.</p>
+       <p>Registramos seu pedido com <strong>${escapeHtml(params.listingTitle)}</strong> para <strong>${escapeHtml(params.serviceName)}</strong> em <strong>${escapeHtml(formattedDate)}</strong>.</p>
+       ${instHtml}
+       <p style="margin:20px 0;">
+         <a href="${escapeHtml(params.googleCalendarUrl)}" style="display:inline-block;padding:10px 18px;background:#0F3D3E;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;margin-right:8px;">Google Calendar</a>
+         <a href="${escapeHtml(params.icsUrl)}" style="display:inline-block;padding:10px 18px;border:1px solid #E7E2D8;color:#161A1D;text-decoration:none;border-radius:10px;font-weight:600;">Baixar .ics</a>
+       </p>
+       <p style="font-size:12px;color:#525B63;">Caso precise cancelar: <a href="${escapeHtml(params.cancelUrl)}" style="color:#0F3D3E;">cancelar agendamento</a>.</p>`
+    ),
+  });
+}
+
+export async function sendBookingStatusUpdateClientEmail(params: {
+  to: string;
+  clientName: string;
+  listingTitle: string;
+  serviceName: string;
+  startsAtIso: string;
+  status: 'confirmed' | 'cancelled';
+  ownerNotes?: string | null;
+}) {
+  const formattedDate = new Date(params.startsAtIso).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+  const noteBlock = params.ownerNotes
+    ? `<blockquote style="margin:14px 0;padding:10px 14px;border-left:3px solid #C58B3A;background:#FAF8F5;">${escapeHtml(params.ownerNotes)}</blockquote>`
+    : '';
+  return sendResendEmail({
+    to: params.to,
+    subject:
+      params.status === 'confirmed'
+        ? `Horário confirmado: ${params.listingTitle}`
+        : `Agendamento cancelado: ${params.listingTitle}`,
+    html: wrapEditorialEmail(
+      params.status === 'confirmed' ? 'Agendamento confirmado' : 'Agendamento cancelado',
+      `<p>Olá, <strong>${escapeHtml(params.clientName)}</strong>.</p>
+       <p>O horário de <strong>${escapeHtml(params.serviceName)}</strong> com <strong>${escapeHtml(params.listingTitle)}</strong> em <strong>${escapeHtml(formattedDate)}</strong> foi <strong>${params.status === 'confirmed' ? 'confirmado' : 'cancelado'}</strong>.</p>
+       ${noteBlock}`
+    ),
+  });
+}

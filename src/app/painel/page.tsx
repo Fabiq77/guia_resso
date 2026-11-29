@@ -2,17 +2,21 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
+  CalendarCheck2,
   CheckCircle2,
   Circle,
   ExternalLink,
+  Inbox,
   Sparkles,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { getAuthenticatedProfile } from '@/lib/auth/session';
 import { calculateListingQualityScore } from '@/lib/entitlements';
+import { getAdvertiserMetrics } from '@/lib/painel/metrics';
 import { getAdvertiserWorkspace } from '@/lib/painel/queries';
-import type { ListingStatus } from '@/types/database';
+import { createAdminClient } from '@/lib/supabase/admin';
+import type { Booking, ListingStatus } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +73,38 @@ export default async function PainelHomePage() {
 
   const quality = calculateListingQualityScore(listing ?? {});
   const statusInfo = listing ? STATUS_META[listing.status] : null;
+
+  let upcomingBookings: Booking[] = [];
+  let recentLeads: { id: string; name: string; created_at: string; status: string }[] = [];
+  let sparkline: { date: string; label: string; views: number; conversions: number }[] = [];
+
+  if (listing) {
+    const admin = createAdminClient();
+    const nowIso = new Date().toISOString();
+    const [{ data: bks }, { data: leads }, metrics14] = await Promise.all([
+      admin
+        .from('bookings')
+        .select('*')
+        .eq('listing_id', listing.id)
+        .in('status', ['pending', 'confirmed'])
+        .gte('starts_at', nowIso)
+        .order('starts_at', { ascending: true })
+        .limit(4),
+      admin
+        .from('contact_submissions')
+        .select('id, name, created_at, status')
+        .eq('listing_id', listing.id)
+        .eq('form_type', 'listing_inquiry')
+        .order('created_at', { ascending: false })
+        .limit(4),
+      getAdvertiserMetrics(listing.id, 30),
+    ]);
+    upcomingBookings = (bks ?? []) as Booking[];
+    recentLeads = (leads ?? []) as typeof recentLeads;
+    sparkline = metrics14.dailySeries.slice(-14);
+  }
+
+  const maxSpark = Math.max(1, ...sparkline.map((s) => s.views));
 
   return (
     <div className="space-y-6">
@@ -131,8 +167,8 @@ export default async function PainelHomePage() {
         </CardContent>
       </Card>
 
-      {/* KPIs 30 dias */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* KPIs 30 dias + Mini Sparkline 14 dias */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="pt-5">
             <p className="text-xs font-medium text-ink-muted">Visualizações (30 dias)</p>
@@ -143,7 +179,7 @@ export default async function PainelHomePage() {
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-xs font-medium text-ink-muted">Cliques no WhatsApp (30 dias)</p>
+            <p className="text-xs font-medium text-ink-muted">Cliques no WhatsApp (30d)</p>
             <p className="mt-1 font-serif text-3xl font-semibold text-brand-primary tabular-nums">
               {analyticsSummary.whatsapp30d}
             </p>
@@ -151,15 +187,39 @@ export default async function PainelHomePage() {
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-xs font-medium text-ink-muted">Cliques em Redes / Site (30 dias)</p>
+            <p className="text-xs font-medium text-ink-muted">Redes / Site / Tel (30d)</p>
             <p className="mt-1 font-serif text-3xl font-semibold text-ink-strong tabular-nums">
               {analyticsSummary.social30d}
             </p>
           </CardContent>
         </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-ink-muted">Ritmo 14 dias</p>
+              <Link href="/painel/metricas" className="text-[11px] font-semibold text-brand-primary hover:underline">
+                Ver tudo
+              </Link>
+            </div>
+            <div className="mt-2 flex h-10 items-end gap-1">
+              {sparkline.length > 0 ? (
+                sparkline.map((s) => (
+                  <div
+                    key={s.date}
+                    title={`${s.label}: ${s.views} views`}
+                    className="flex-1 rounded-t-xs bg-brand-primary/70"
+                    style={{ height: `${s.views > 0 ? Math.max(14, Math.round((s.views / maxSpark) * 100)) : 8}%` }}
+                  />
+                ))
+              ) : (
+                <p className="text-xs text-ink-muted">Sem dados ainda</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Onboarding + Checklist de Qualidade */}
+      {/* Checklist Clicável + Como Funciona */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
@@ -178,9 +238,13 @@ export default async function PainelHomePage() {
               />
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2.5">
             {quality.items.map((item) => (
-              <div key={item.key} className="flex items-center justify-between gap-3 text-sm">
+              <Link
+                key={item.key}
+                href={item.href}
+                className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-sm transition-colors hover:bg-canvas"
+              >
                 <span className="flex items-center gap-2.5 text-ink-strong">
                   {item.passed ? (
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-status-success" />
@@ -191,10 +255,10 @@ export default async function PainelHomePage() {
                     {item.label}
                   </span>
                 </span>
-                <span className="text-xs font-medium text-ink-muted tabular-nums">
-                  +{item.weight}%
+                <span className="text-xs font-medium text-brand-primary tabular-nums">
+                  {item.passed ? `+${item.weight}%` : `Completar (+${item.weight}%)`}
                 </span>
-              </div>
+              </Link>
             ))}
           </CardContent>
         </Card>
@@ -203,26 +267,110 @@ export default async function PainelHomePage() {
           <CardHeader>
             <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-ink-strong">
               <Sparkles className="h-5 w-5 text-brand-accent" />
-              Como funciona aqui
+              Próximos Passos
             </h2>
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-ink-muted">
             <p>
-              <strong className="text-ink-strong">1. Preencha com foco na dor do cliente:</strong>{' '}
-              descreva claramente o que você resolve, áreas de atuação e cidade/atendimento online.
+              <strong className="text-ink-strong">1. Complete as 4 etapas:</strong> inclua fotos,
+              horários, modelo de mini-site e os dados de verificação na curadoria.
             </p>
             <p>
-              <strong className="text-ink-strong">2. Envie para curadoria:</strong> avaliamos
-              manualmente antes de gerar cobrança.
+              <strong className="text-ink-strong">2. Ative seu agendamento:</strong> se o seu plano
+              permitir, configure sua disponibilidade semanal em{' '}
+              <Link href="/painel/agendamento" className="text-brand-primary underline">
+                Agendamento
+              </Link>
+              .
             </p>
             <p>
-              <strong className="text-ink-strong">3. Publique e acompanhe o retorno:</strong> após
-              aprovação e pagamento no Mercado Pago, acompanhe views, cliques no WhatsApp e reviews
-              verificados.
+              <strong className="text-ink-strong">3. Acompanhe o retorno:</strong> veja leads em{' '}
+              <Link href="/painel/mensagens" className="text-brand-primary underline">
+                Mensagens
+              </Link>{' '}
+              e canais detalhados em{' '}
+              <Link href="/painel/metricas" className="text-brand-primary underline">
+                Métricas
+              </Link>
+              .
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Próximos Agendamentos + Últimos Leads */}
+      {listing && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-ink-strong">
+                <CalendarCheck2 className="h-4 w-4 text-brand-primary" />
+                Próximos Agendamentos
+              </h2>
+              <Link
+                href="/painel/agendamento"
+                className="text-xs font-semibold text-brand-primary hover:underline"
+              >
+                Abrir agenda
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {upcomingBookings.length > 0 ? (
+                <ul className="divide-y divide-hairline text-sm">
+                  {upcomingBookings.map((b) => (
+                    <li key={b.id} className="flex items-center justify-between py-2.5">
+                      <div>
+                        <p className="font-medium text-ink-strong">{b.client_name}</p>
+                        <p className="text-xs text-ink-muted">{b.service_name}</p>
+                      </div>
+                      <span className="text-xs font-semibold text-brand-primary tabular-nums">
+                        {new Date(b.starts_at).toLocaleString('pt-BR', {
+                          timeZone: 'America/Sao_Paulo',
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-muted">Nenhum agendamento futuro no momento.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-ink-strong">
+                <Inbox className="h-4 w-4 text-brand-primary" />
+                Últimos Leads Recebidos
+              </h2>
+              <Link
+                href="/painel/mensagens"
+                className="text-xs font-semibold text-brand-primary hover:underline"
+              >
+                Ver mensagens
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {recentLeads.length > 0 ? (
+                <ul className="divide-y divide-hairline text-sm">
+                  {recentLeads.map((ld) => (
+                    <li key={ld.id} className="flex items-center justify-between py-2.5">
+                      <span className="font-medium text-ink-strong">{ld.name}</span>
+                      <span className="text-xs text-ink-muted tabular-nums">
+                        {new Date(ld.created_at).toLocaleDateString('pt-BR')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-muted">Nenhuma mensagem recebida ainda.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

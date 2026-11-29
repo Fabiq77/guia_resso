@@ -7,7 +7,19 @@ export const metadata: Metadata = {
   title: 'Cadastrar Conta de Anunciante',
 };
 
-export default function CadastrarPage() {
+export default async function CadastrarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plano?: string; next?: string }>;
+}) {
+  const sp = await searchParams;
+  const rawNext = sp.next || '/painel/anuncio';
+  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/painel/anuncio';
+  const nextWithPlan =
+    sp.plano && !safeNext.includes('plano=')
+      ? `${safeNext}${safeNext.includes('?') ? '&' : '?'}plano=${encodeURIComponent(sp.plano)}`
+      : safeNext;
+
   return (
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <div className="mb-6 space-y-2 text-center">
@@ -20,7 +32,7 @@ export default function CadastrarPage() {
 
       <Card>
         <CardContent className="pt-6">
-          <AuthForm mode="signup" nextPath="/painel" />
+          <AuthForm mode="signup" nextPath={nextWithPlan} />
         </CardContent>
       </Card>
     </div>

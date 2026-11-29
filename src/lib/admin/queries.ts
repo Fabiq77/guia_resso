@@ -5,8 +5,10 @@ import type {
   BlogPost,
   CampaignPlacement,
   Category,
+  CategoryFieldDef,
   Listing,
   ListingStatus,
+  ListingVerification,
   Plan,
   PlanEntitlements,
   ReviewStatus,
@@ -117,6 +119,8 @@ export interface AdminAnalyticsData {
     count: number;
     avgResults: number;
   }[];
+  bookingsCount: number;
+  leadsCount: number;
 }
 
 export async function getAdminAnalyticsData(days: 7 | 30 | 90): Promise<AdminAnalyticsData> {
@@ -132,6 +136,8 @@ export async function getAdminAnalyticsData(days: 7 | 30 | 90): Promise<AdminAna
     { data: subscriptions },
     { data: events },
     { data: searches },
+    { count: bookingsCount },
+    { count: leadsCount },
   ] = await Promise.all([
     admin
       .from('listings')
@@ -147,6 +153,14 @@ export async function getAdminAnalyticsData(days: 7 | 30 | 90): Promise<AdminAna
     admin
       .from('search_queries')
       .select('query_text, category_slug, city, service_mode, results_count, created_at')
+      .gte('created_at', sinceIso),
+    admin
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', sinceIso),
+    admin
+      .from('contact_submissions')
+      .select('id', { count: 'exact', head: true })
       .gte('created_at', sinceIso),
   ]);
 
@@ -441,13 +455,21 @@ export async function getAdminAnalyticsData(days: 7 | 30 | 90): Promise<AdminAna
     topCategories,
     zeroResultSearches,
     topSearches,
+    bookingsCount: bookingsCount ?? 0,
+    leadsCount: leadsCount ?? 0,
   };
 }
 
 export interface AdminListingItem extends Listing {
   profile: { id: string; full_name: string; slug: string } | null;
-  category: { id: string; name: string; slug: string } | null;
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    field_schema?: CategoryFieldDef[];
+  } | null;
   plan: { id: string; name: string; slug: string; entitlements: PlanEntitlements } | null;
+  verification: ListingVerification | null;
 }
 
 export async function getAdminListingsData(): Promise<{
@@ -456,27 +478,35 @@ export async function getAdminListingsData(): Promise<{
   plans: Plan[];
 }> {
   const admin = createAdminClient();
-  const [{ data: listings }, { data: categories }, { data: plans }] = await Promise.all([
-    admin
-      .from('listings')
-      .select(
+  const [{ data: listings }, { data: categories }, { data: plans }, { data: verifs }] =
+    await Promise.all([
+      admin
+        .from('listings')
+        .select(
+          `
+          *,
+          profile:profiles(id, full_name, slug),
+          category:categories(id, name, slug, field_schema),
+          plan:plans(id, name, slug, entitlements)
         `
-        *,
-        profile:profiles(id, full_name, slug),
-        category:categories(id, name, slug),
-        plan:plans(id, name, slug, entitlements)
-      `
-      )
-      .order('updated_at', { ascending: false }),
-    admin.from('categories').select('*').order('sort_order').order('name'),
-    admin.from('plans').select('*').order('sort_order').order('price_monthly_cents'),
-  ]);
+        )
+        .order('updated_at', { ascending: false }),
+      admin.from('categories').select('*').order('sort_order').order('name'),
+      admin.from('plans').select('*').order('sort_order').order('price_monthly_cents'),
+      admin.from('listing_verifications').select('*'),
+    ]);
+
+  const verifMap = new Map<string, ListingVerification>();
+  for (const v of (verifs ?? []) as ListingVerification[]) {
+    verifMap.set(v.listing_id, v);
+  }
 
   const normalized = ((listings ?? []) as unknown as AdminListingItem[]).map((l) => ({
     ...l,
     profile: Array.isArray(l.profile) ? (l.profile[0] ?? null) : l.profile,
     category: Array.isArray(l.category) ? (l.category[0] ?? null) : l.category,
     plan: Array.isArray(l.plan) ? (l.plan[0] ?? null) : l.plan,
+    verification: verifMap.get(l.id) ?? null,
   }));
 
   return {

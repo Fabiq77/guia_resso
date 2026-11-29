@@ -45,8 +45,33 @@ export default async function CategoryCityPage({
   const cityName = listings[0]?.city ?? humanizeSlug(cidade);
   const stateName = listings[0]?.state ?? humanizeSlug(estado);
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Início', item: siteUrl },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: category.name,
+        item: `${siteUrl}/categoria/${category.slug}`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: `${cityName}, ${stateName}`,
+        item: `${siteUrl}/categoria/${category.slug}/${estado}/${cidade}`,
+      },
+    ],
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
       <nav aria-label="Breadcrumb" className="text-xs text-ink-muted">
         <Link href="/" className="hover:text-brand-primary">
           Início

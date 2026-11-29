@@ -4,9 +4,12 @@ import path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import type {
   BlogPost,
+  BookingSettings,
   CampaignPlacement,
   Category,
-  Listing,
+  CategoryThemePalette,
+  MinisiteConfig,
+  MinisiteTemplate,
   Plan,
   PlanEntitlements,
   Profile,
@@ -51,10 +54,12 @@ export interface ListingSummary {
   country: string;
   session_price: string | null;
   cover_image_url: string | null;
+  gallery_preview_urls: string[];
   featured: boolean;
   is_courtesy: boolean;
   category_slug: string | null;
   category_name: string | null;
+  category_palette: Partial<CategoryThemePalette> | null;
   plan_slug: string | null;
   verified_badge: 'standard' | 'verified' | 'premium';
   search_boost: number;
@@ -63,6 +68,7 @@ export interface ListingSummary {
 }
 
 export interface ListingDetail extends ListingSummary {
+  status: string;
   description: string | null;
   neighborhood: string | null;
   business_hours: Record<string, string>;
@@ -74,13 +80,23 @@ export interface ListingDetail extends ListingSummary {
   website_url: string | null;
   gallery_urls: string[];
   video_urls: string[];
+  minisite_template: MinisiteTemplate;
+  minisite_config: MinisiteConfig;
   published_at: string | null;
   profile: Pick<
     Profile,
-    'id' | 'full_name' | 'slug' | 'bio' | 'avatar_url' | 'session_price' | 'instagram_url' | 'website_url'
+    | 'id'
+    | 'full_name'
+    | 'slug'
+    | 'bio'
+    | 'avatar_url'
+    | 'session_price'
+    | 'instagram_url'
+    | 'website_url'
   > | null;
   category: Category | null;
   entitlements: PlanEntitlements;
+  booking_settings: BookingSettings | null;
   reviews: ReviewItem[];
   coupons: CouponItem[];
 }
@@ -105,6 +121,22 @@ export interface ActiveCampaignItem {
   listing: ListingSummary;
 }
 
+const PUBLIC_CATEGORY_COLS =
+  'id, parent_id, name, slug, description, seo_title, seo_description, icon, field_schema, theme_palette, sort_order, active, created_at';
+
+const PUBLIC_LISTING_DETAIL_COLS = `
+  id, profile_id, category_id, plan_id, title, slug, status, is_courtesy,
+  entitlement_overrides, short_description, description, profession,
+  practice_areas, service_mode, country, state, city, neighborhood,
+  business_hours, segment_fields, whatsapp, phone, public_email,
+  instagram_url, website_url, session_price, cover_image_url,
+  gallery_urls, video_urls, featured, minisite_template, minisite_config,
+  published_at,
+  profile:profiles(id, full_name, slug, bio, avatar_url, session_price, instagram_url, website_url),
+  category:categories(${PUBLIC_CATEGORY_COLS}),
+  plan:plans(id, name, slug, entitlements)
+`;
+
 function getPublicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -119,7 +151,11 @@ function getPublicSupabase() {
 export async function getCategoriesWithCounts(): Promise<CategoryWithCount[]> {
   const supabase = getPublicSupabase();
   const [{ data: cats, error: catErr }, { data: rows, error: listErr }] = await Promise.all([
-    supabase.from('categories').select('*').eq('active', true).order('sort_order'),
+    supabase
+      .from('categories')
+      .select(PUBLIC_CATEGORY_COLS)
+      .eq('active', true)
+      .order('sort_order'),
     supabase.from('listings').select('category_id').eq('status', 'published'),
   ]);
 
@@ -141,7 +177,7 @@ export async function getCategoryBySlug(slug: string): Promise<Category | null> 
   const supabase = getPublicSupabase();
   const { data, error } = await supabase
     .from('categories')
-    .select('*')
+    .select(PUBLIC_CATEGORY_COLS)
     .eq('slug', slug)
     .eq('active', true)
     .maybeSingle();
@@ -153,7 +189,9 @@ export async function getPlans(): Promise<Plan[]> {
   const supabase = getPublicSupabase();
   const { data, error } = await supabase
     .from('plans')
-    .select('*')
+    .select(
+      'id, name, slug, description, price_monthly_cents, price_quarterly_cents, price_yearly_cents, mp_preapproval_plan_id, entitlements, highlighted, sort_order, active, created_at'
+    )
     .eq('active', true)
     .order('sort_order');
   if (error) throw new Error(`plans query failed: ${error.message}`);
@@ -190,9 +228,9 @@ export async function searchListings(params: SearchListingsParams = {}): Promise
       .select(
         `
         id, title, slug, short_description, profession, practice_areas, service_mode,
-        city, state, country, session_price, cover_image_url, featured, is_courtesy,
+        city, state, country, session_price, cover_image_url, gallery_urls, featured, is_courtesy,
         entitlement_overrides,
-        category:categories(name, slug),
+        category:categories(name, slug, theme_palette),
         plan:plans(slug, entitlements)
       `
       )
@@ -232,10 +270,12 @@ export async function searchListings(params: SearchListingsParams = {}): Promise
       country: row.country ?? 'Brasil',
       session_price: row.session_price,
       cover_image_url: row.cover_image_url,
+      gallery_preview_urls: (row.gallery_urls ?? []).slice(0, 2),
       featured: row.featured,
       is_courtesy: row.is_courtesy,
       category_slug: cat?.slug ?? null,
       category_name: cat?.name ?? null,
+      category_palette: (cat?.theme_palette as Partial<CategoryThemePalette> | null) ?? null,
       plan_slug: plan?.slug ?? null,
       verified_badge: ent.verified_badge,
       search_boost: ent.search_boost,
@@ -288,47 +328,74 @@ export async function getFeaturedListings(limit = 6): Promise<ListingSummary[]> 
   return all.slice(0, limit);
 }
 
-export async function getListingBySlug(slug: string): Promise<{
-  listing: ListingDetail;
-  related: ListingSummary[];
-} | null> {
-  const supabase = getPublicSupabase();
-  const { data: row, error } = await supabase
-    .from('listings')
-    .select(
-      `
-      *,
-      profile:profiles(id, full_name, slug, bio, avatar_url, session_price, instagram_url, website_url),
-      category:categories(*),
-      plan:plans(*)
-    `
-    )
-    .eq('slug', slug)
-    .eq('status', 'published')
-    .maybeSingle();
+type RawJoinedListing = {
+  id: string;
+  profile_id: string;
+  category_id: string | null;
+  plan_id: string | null;
+  title: string;
+  slug: string;
+  status: string;
+  is_courtesy: boolean;
+  entitlement_overrides: Partial<PlanEntitlements> | null;
+  short_description: string | null;
+  description: string | null;
+  profession: string | null;
+  practice_areas: string[] | null;
+  service_mode: string[] | null;
+  country: string | null;
+  state: string | null;
+  city: string | null;
+  neighborhood: string | null;
+  business_hours: Record<string, string> | null;
+  segment_fields: Record<string, string | boolean> | null;
+  whatsapp: string | null;
+  phone: string | null;
+  public_email: string | null;
+  instagram_url: string | null;
+  website_url: string | null;
+  session_price: string | null;
+  cover_image_url: string | null;
+  gallery_urls: string[] | null;
+  video_urls: string[] | null;
+  featured: boolean;
+  minisite_template: MinisiteTemplate | null;
+  minisite_config: MinisiteConfig | null;
+  published_at: string | null;
+  profile: ListingDetail['profile'] | ListingDetail['profile'][] | null;
+  category: Category | Category[] | null;
+  plan: Plan | Plan[] | null;
+};
 
-  if (error) throw new Error(`listing detail query failed: ${error.message}`);
-  if (!row) return null;
+async function hydrateListingDetail(
+  supabase: ReturnType<typeof getPublicSupabase>,
+  row: RawJoinedListing,
+  includeDraftContent = false
+): Promise<ListingDetail> {
+  const profileObj = Array.isArray(row.profile) ? (row.profile[0] ?? null) : row.profile;
+  const categoryObj = Array.isArray(row.category) ? (row.category[0] ?? null) : row.category;
+  const planObj = Array.isArray(row.plan) ? (row.plan[0] ?? null) : row.plan;
+  const ent = resolveListingEntitlements(planObj, row.entitlement_overrides);
 
-  const typed = row as unknown as Listing & {
-    profile: ListingDetail['profile'];
-    category: Category | null;
-    plan: Plan | null;
-  };
-  const ent = resolveListingEntitlements(typed.plan, typed.entitlement_overrides);
-
-  const [{ data: revs }, { data: cps }] = await Promise.all([
+  const [{ data: revs }, { data: cps }, { data: bookingCfg }] = await Promise.all([
     supabase
       .from('reviews')
       .select('id, listing_id, reviewer_name, rating, comment, owner_reply, created_at')
-      .eq('listing_id', typed.id)
+      .eq('listing_id', row.id)
       .eq('status', 'approved')
       .order('created_at', { ascending: false }),
     supabase
       .from('coupons')
       .select('id, listing_id, title, code, description, discount_label, external_url, expires_at')
-      .eq('listing_id', typed.id)
+      .eq('listing_id', row.id)
       .eq('active', true),
+    supabase
+      .from('booking_settings')
+      .select(
+        'listing_id, enabled, mode, external_url, slot_duration_minutes, buffer_minutes, min_notice_hours, max_advance_days, timezone, weekly_availability, blocked_dates, services, confirmation_mode, instructions'
+      )
+      .eq('listing_id', row.id)
+      .maybeSingle(),
   ]);
 
   const reviews = (revs ?? []) as ReviewItem[];
@@ -336,46 +403,84 @@ export async function getListingBySlug(slug: string): Promise<{
     ? Number((reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1))
     : null;
 
-  const detail: ListingDetail = {
-    id: typed.id,
-    title: typed.title,
-    slug: typed.slug,
-    short_description: typed.short_description,
-    description: typed.description,
-    profession: typed.profession,
-    practice_areas: typed.practice_areas ?? [],
-    service_mode: typed.service_mode ?? [],
-    city: typed.city,
-    state: typed.state,
-    country: typed.country ?? 'Brasil',
-    neighborhood: typed.neighborhood,
-    business_hours: typed.business_hours ?? {},
-    segment_fields: typed.segment_fields ?? {},
-    whatsapp: typed.whatsapp,
-    phone: typed.phone,
-    public_email: typed.public_email,
-    instagram_url: typed.instagram_url,
-    website_url: typed.website_url,
-    session_price: typed.session_price,
-    cover_image_url: typed.cover_image_url,
-    gallery_urls: (typed.gallery_urls ?? []).slice(0, ent.max_photos),
-    video_urls: ent.allow_video ? (typed.video_urls ?? []).slice(0, ent.max_videos) : [],
-    featured: typed.featured,
-    is_courtesy: typed.is_courtesy,
-    category_slug: typed.category?.slug ?? null,
-    category_name: typed.category?.name ?? null,
-    plan_slug: typed.plan?.slug ?? null,
+  const rawTemplate = row.minisite_template ?? 'spotlight_mosaic';
+  const effectiveTemplate: MinisiteTemplate =
+    includeDraftContent || ent.allowed_templates.includes(rawTemplate)
+      ? rawTemplate
+      : ent.allowed_templates[0] ?? 'spotlight_mosaic';
+
+  const typedBooking = (bookingCfg as BookingSettings | null) ?? null;
+  const effectiveBooking =
+    ent.allow_booking && typedBooking && (typedBooking.enabled || includeDraftContent)
+      ? typedBooking
+      : null;
+
+  const gallery = (row.gallery_urls ?? []).slice(0, ent.max_photos);
+
+  return {
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    status: row.status,
+    short_description: row.short_description,
+    description: row.description,
+    profession: row.profession,
+    practice_areas: row.practice_areas ?? [],
+    service_mode: row.service_mode ?? [],
+    city: row.city,
+    state: row.state,
+    country: row.country ?? 'Brasil',
+    neighborhood: row.neighborhood,
+    business_hours: row.business_hours ?? {},
+    segment_fields: row.segment_fields ?? {},
+    whatsapp: row.whatsapp,
+    phone: row.phone,
+    public_email: row.public_email,
+    instagram_url: row.instagram_url,
+    website_url: row.website_url,
+    session_price: row.session_price,
+    cover_image_url: row.cover_image_url,
+    gallery_preview_urls: gallery.slice(0, 2),
+    gallery_urls: gallery,
+    video_urls: ent.allow_video ? (row.video_urls ?? []).slice(0, ent.max_videos) : [],
+    featured: row.featured,
+    is_courtesy: row.is_courtesy,
+    category_slug: categoryObj?.slug ?? null,
+    category_name: categoryObj?.name ?? null,
+    category_palette: categoryObj?.theme_palette ?? null,
+    plan_slug: planObj?.slug ?? null,
     verified_badge: ent.verified_badge,
     search_boost: ent.search_boost,
     rating_avg: ratingAvg,
     reviews_count: reviews.length,
-    published_at: typed.published_at,
-    profile: typed.profile ?? null,
-    category: typed.category ?? null,
+    minisite_template: effectiveTemplate,
+    minisite_config: row.minisite_config ?? {},
+    published_at: row.published_at,
+    profile: profileObj,
+    category: categoryObj,
     entitlements: ent,
+    booking_settings: effectiveBooking,
     reviews,
     coupons: ent.allow_coupons ? ((cps ?? []) as CouponItem[]) : [],
   };
+}
+
+export async function getListingBySlug(slug: string): Promise<{
+  listing: ListingDetail;
+  related: ListingSummary[];
+} | null> {
+  const supabase = getPublicSupabase();
+  const { data: row, error } = await supabase
+    .from('listings')
+    .select(PUBLIC_LISTING_DETAIL_COLS)
+    .eq('slug', slug)
+    .eq('status', 'published')
+    .maybeSingle();
+
+  if (error) throw new Error(`listing detail query failed: ${error.message}`);
+  if (!row) return null;
+
+  const detail = await hydrateListingDetail(supabase, row as unknown as RawJoinedListing, false);
 
   const related = (
     await searchListings({ category: detail.category_slug ?? undefined })
@@ -386,11 +491,31 @@ export async function getListingBySlug(slug: string): Promise<{
   return { listing: detail, related };
 }
 
+export async function getListingDetailForAdminPreview(
+  id: string
+): Promise<ListingDetail | null> {
+  const admin = createAdminClient();
+  const { data: row, error } = await admin
+    .from('listings')
+    .select(PUBLIC_LISTING_DETAIL_COLS)
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error || !row) return null;
+  return hydrateListingDetail(
+    admin as unknown as ReturnType<typeof getPublicSupabase>,
+    row as unknown as RawJoinedListing,
+    true
+  );
+}
+
 export async function getBlogPosts(): Promise<BlogPost[]> {
   const supabase = getPublicSupabase();
   const { data, error } = await supabase
     .from('blog_posts')
-    .select('*')
+    .select(
+      'id, title, slug, excerpt, content_markdown, cover_image_url, category, tags, seo_title, seo_description, status, legacy_wp_id, published_at, created_at, updated_at'
+    )
     .eq('status', 'published')
     .order('published_at', { ascending: false });
   if (error) throw new Error(`blog_posts query failed: ${error.message}`);
@@ -401,7 +526,9 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPost | null> 
   const supabase = getPublicSupabase();
   const { data, error } = await supabase
     .from('blog_posts')
-    .select('*')
+    .select(
+      'id, title, slug, excerpt, content_markdown, cover_image_url, category, tags, seo_title, seo_description, status, legacy_wp_id, published_at, created_at, updated_at'
+    )
     .eq('slug', slug)
     .eq('status', 'published')
     .maybeSingle();
@@ -413,7 +540,9 @@ export async function getActiveCoupons(): Promise<CouponItem[]> {
   const supabase = getPublicSupabase();
   const { data, error } = await supabase
     .from('coupons')
-    .select('id, listing_id, title, code, description, discount_label, external_url, expires_at, listing:listings(title, slug)')
+    .select(
+      'id, listing_id, title, code, description, discount_label, external_url, expires_at, listing:listings(title, slug)'
+    )
     .eq('active', true);
 
   if (error) throw new Error(`coupons query failed: ${error.message}`);
@@ -528,9 +657,9 @@ export async function getActiveCampaigns(
         id, placement, priority, starts_at, ends_at,
         listing:listings(
           id, title, slug, status, short_description, profession, practice_areas, service_mode,
-          city, state, country, session_price, cover_image_url, featured, is_courtesy,
+          city, state, country, session_price, cover_image_url, gallery_urls, featured, is_courtesy,
           entitlement_overrides,
-          category:categories(name, slug),
+          category:categories(name, slug, theme_palette),
           plan:plans(slug, entitlements)
         )
       `
@@ -558,10 +687,14 @@ export async function getActiveCampaigns(
       country: string | null;
       session_price: string | null;
       cover_image_url: string | null;
+      gallery_urls: string[] | null;
       featured: boolean;
       is_courtesy: boolean;
       entitlement_overrides: Partial<PlanEntitlements> | null;
-      category: { name: string; slug: string } | { name: string; slug: string }[] | null;
+      category:
+        | { name: string; slug: string; theme_palette?: Partial<CategoryThemePalette> }
+        | { name: string; slug: string; theme_palette?: Partial<CategoryThemePalette> }[]
+        | null;
       plan:
         | { slug: string; entitlements: PlanEntitlements }
         | { slug: string; entitlements: PlanEntitlements }[]
@@ -634,10 +767,12 @@ export async function getActiveCampaigns(
           country: listing.country ?? 'Brasil',
           session_price: listing.session_price,
           cover_image_url: listing.cover_image_url,
+          gallery_preview_urls: (listing.gallery_urls ?? []).slice(0, 2),
           featured: listing.featured,
           is_courtesy: listing.is_courtesy,
           category_slug: cat?.slug ?? null,
           category_name: cat?.name ?? null,
+          category_palette: cat?.theme_palette ?? null,
           plan_slug: plan?.slug ?? null,
           verified_badge: ent.verified_badge,
           search_boost: ent.search_boost,

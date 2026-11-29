@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, Star } from 'lucide-react';
+import { TurnstileWidget } from '@/components/security/turnstile-widget';
 import { Button } from '@/components/ui/button';
 
 export function ReviewForm({
@@ -15,6 +16,7 @@ export function ReviewForm({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [comment, setComment] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
 
@@ -33,6 +35,7 @@ export function ReviewForm({
           reviewer_email: email,
           rating,
           comment,
+          turnstile_token: turnstileToken,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
@@ -120,6 +123,8 @@ export function ReviewForm({
         placeholder="Conte brevemente como foi sua experiência..."
         className="w-full rounded-xl border border-hairline bg-canvas/50 p-3 text-sm text-ink-strong focus:border-brand-primary focus:bg-surface focus:outline-none"
       />
+
+      <TurnstileWidget onToken={setTurnstileToken} />
 
       {status === 'error' && (
         <p className="text-xs font-medium text-status-danger">{feedback}</p>

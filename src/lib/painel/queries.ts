@@ -1,7 +1,7 @@
 import 'server-only';
 import { resolveListingEntitlements } from '@/lib/entitlements';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Category, Listing, Plan } from '@/types/database';
+import type { Category, Listing, ListingVerification, Plan } from '@/types/database';
 
 export async function getAdvertiserWorkspace(profileId: string) {
   const admin = createAdminClient();
@@ -40,13 +40,40 @@ export async function getAdvertiserWorkspace(profileId: string) {
     adClicks30d: 0,
   };
 
+  let verification: ListingVerification | null = null;
+  let pendingBookingsCount = 0;
+  let newMessagesCount = 0;
+
   if (typedListing) {
     const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const { data: events } = await admin
-      .from('analytics_events')
-      .select('event_type')
-      .eq('listing_id', typedListing.id)
-      .gte('created_at', since30);
+    const [{ data: events }, { data: verif }, { count: bkCount }, { count: msgCount }] =
+      await Promise.all([
+        admin
+          .from('analytics_events')
+          .select('event_type')
+          .eq('listing_id', typedListing.id)
+          .gte('created_at', since30),
+        admin
+          .from('listing_verifications')
+          .select('*')
+          .eq('listing_id', typedListing.id)
+          .maybeSingle(),
+        admin
+          .from('bookings')
+          .select('id', { count: 'exact', head: true })
+          .eq('listing_id', typedListing.id)
+          .eq('status', 'pending'),
+        admin
+          .from('contact_submissions')
+          .select('id', { count: 'exact', head: true })
+          .eq('listing_id', typedListing.id)
+          .eq('form_type', 'listing_inquiry')
+          .eq('status', 'new'),
+      ]);
+
+    verification = (verif as ListingVerification | null) ?? null;
+    pendingBookingsCount = bkCount ?? 0;
+    newMessagesCount = msgCount ?? 0;
 
     for (const ev of events ?? []) {
       if (ev.event_type === 'listing_view') analyticsSummary.views30d++;
@@ -67,8 +94,11 @@ export async function getAdvertiserWorkspace(profileId: string) {
     categories: typedCategories,
     plans: typedPlans,
     listing: typedListing,
+    verification,
     activePlan,
     entitlements,
     analyticsSummary,
+    pendingBookingsCount,
+    newMessagesCount,
   };
 }

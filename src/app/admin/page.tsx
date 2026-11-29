@@ -128,14 +128,14 @@ export default async function AdminAnalyticsPage({
         <Card>
           <CardContent className="space-y-1.5 pt-5">
             <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
-              <span>Ads internos ({days}d)</span>
+              <span>Ads &amp; Engajamento ({days}d)</span>
               <Megaphone className="h-4 w-4 text-brand-accent" />
             </div>
             <p className="font-serif text-3xl font-semibold text-ink-strong tabular-nums">
               {data.events.adCtr}% CTR
             </p>
             <p className="text-xs text-ink-muted tabular-nums">
-              {data.events.ad_impression} impressões · {data.events.ad_click} cliques
+              {data.events.ad_impression} impr. · {data.bookingsCount} agendas · {data.leadsCount} leads
             </p>
           </CardContent>
         </Card>

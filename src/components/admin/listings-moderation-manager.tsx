@@ -1,14 +1,26 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, ExternalLink, Gift, Pause, Play, Search, SlidersHorizontal, Trash2, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Gift,
+  Pause,
+  Play,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import type { AdminListingItem } from '@/lib/admin/queries';
-import type { Category, ListingStatus, Plan, PlanEntitlements } from '@/types/database';
+import type { Category, ListingStatus, MinisiteTemplate, Plan, PlanEntitlements } from '@/types/database';
 
 const STATUS_LABELS: Record<
   ListingStatus,
@@ -34,6 +46,12 @@ const FILTER_TABS: { key: 'all' | ListingStatus; label: string }[] = [
   { key: 'expired', label: 'Expirados' },
   { key: 'rejected', label: 'Recusados' },
   { key: 'draft', label: 'Rascunhos' },
+];
+
+const TEMPLATE_OPTIONS: { key: MinisiteTemplate; label: string }[] = [
+  { key: 'spotlight_mosaic', label: 'Mosaico Curvo' },
+  { key: 'editorial_authority', label: 'Editorial Autoridade' },
+  { key: 'vitrine_showcase', label: 'Vitrine Comercial' },
 ];
 
 function ListingAdminRow({
@@ -76,8 +94,22 @@ function ListingAdminRow({
   const [allowAds, setAllowAds] = useState<string>(
     initialOverrides.allow_ads === undefined ? '' : String(initialOverrides.allow_ads)
   );
+  const [allowBooking, setAllowBooking] = useState<string>(
+    initialOverrides.allow_booking === undefined ? '' : String(initialOverrides.allow_booking)
+  );
+  const [allowedTemplates, setAllowedTemplates] = useState<MinisiteTemplate[]>(
+    initialOverrides.allowed_templates ?? []
+  );
 
   const badge = STATUS_LABELS[item.status] ?? STATUS_LABELS.draft;
+
+  const fieldLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const def of item.category?.field_schema ?? []) {
+      map.set(def.key, def.label);
+    }
+    return map;
+  }, [item.category?.field_schema]);
 
   async function callListingAction(action: string, extra?: Record<string, unknown>) {
     setBusy(true);
@@ -120,6 +152,8 @@ function ListingAdminRow({
     if (allowCoupons !== '') overrides.allow_coupons = allowCoupons === 'true';
     if (allowReviews !== '') overrides.allow_reviews = allowReviews === 'true';
     if (allowAds !== '') overrides.allow_ads = allowAds === 'true';
+    if (allowBooking !== '') overrides.allow_booking = allowBooking === 'true';
+    if (allowedTemplates.length > 0) overrides.allowed_templates = allowedTemplates;
 
     await callListingAction('update_config', {
       is_courtesy: isCourtesy,
@@ -139,6 +173,10 @@ function ListingAdminRow({
     }
   }
 
+  const photos = [item.cover_image_url, ...(item.gallery_urls ?? [])].filter(
+    (u): u is string => Boolean(u)
+  );
+
   return (
     <Card>
       <CardContent className="space-y-4 pt-5">
@@ -155,7 +193,8 @@ function ListingAdminRow({
 
             <h3 className="font-serif text-lg font-semibold text-ink-strong">{item.title}</h3>
             <p className="text-xs text-ink-muted">
-              Responsável: <strong className="text-ink-strong">{item.profile?.full_name ?? '—'}</strong>
+              Responsável:{' '}
+              <strong className="text-ink-strong">{item.profile?.full_name ?? '—'}</strong>
               {' · '}
               Categoria: {item.category?.name ?? 'Sem categoria'}
               {' · '}
@@ -165,6 +204,14 @@ function ListingAdminRow({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/admin/anuncios/${item.id}/preview`}
+              target="_blank"
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-hairline bg-canvas px-3 text-xs font-medium text-ink-strong hover:bg-subtle"
+            >
+              <Eye className="h-3.5 w-3.5 text-brand-primary" />
+              Preview
+            </Link>
             {item.status === 'published' && (
               <Link
                 href={`/profissional/${item.slug}`}
@@ -175,11 +222,7 @@ function ListingAdminRow({
                 Mini-site
               </Link>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setExpanded((v) => !v)}
-            >
+            <Button variant="outline" size="sm" onClick={() => setExpanded((v) => !v)}>
               <SlidersHorizontal className="h-3.5 w-3.5" />
               {expanded ? 'Recolher' : 'Moderar'}
             </Button>
@@ -188,11 +231,86 @@ function ListingAdminRow({
 
         {expanded && (
           <div className="space-y-4 border-t border-hairline pt-4">
-            {item.short_description && (
-              <p className="rounded-xl bg-canvas p-3 text-xs leading-relaxed text-ink-muted">
-                <strong className="text-ink-strong">Resumo:</strong> {item.short_description}
-              </p>
-            )}
+            {/* Dossiê Completo de Curadoria */}
+            <div className="grid gap-4 rounded-2xl border border-hairline bg-canvas p-4 text-xs lg:grid-cols-12">
+              <div className="space-y-2 lg:col-span-7">
+                <p className="font-semibold text-ink-strong">Dossiê do Anúncio</p>
+                {item.short_description && (
+                  <p className="text-ink-muted">
+                    <strong className="text-ink-strong">Resumo:</strong> {item.short_description}
+                  </p>
+                )}
+                {item.description && (
+                  <p className="line-clamp-4 whitespace-pre-line text-ink-muted">
+                    <strong className="text-ink-strong">Descrição:</strong> {item.description}
+                  </p>
+                )}
+                <p className="text-ink-muted">
+                  <strong className="text-ink-strong">Contatos:</strong> WhatsApp:{' '}
+                  {item.whatsapp || '—'} · Tel: {item.phone || '—'} · E-mail:{' '}
+                  {item.public_email || '—'}
+                </p>
+                <p className="text-ink-muted">
+                  <strong className="text-ink-strong">Modelo escolhido:</strong>{' '}
+                  <code>{item.minisite_template}</code> ·{' '}
+                  <strong className="text-ink-strong">Termos aceitos:</strong>{' '}
+                  {item.terms_accepted_at
+                    ? new Date(item.terms_accepted_at).toLocaleString('pt-BR')
+                    : 'Não registrado'}
+                </p>
+                {Object.keys(item.segment_fields ?? {}).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {Object.entries(item.segment_fields).map(([k, v]) => (
+                      <span
+                        key={k}
+                        className="rounded-lg border border-hairline bg-surface px-2 py-1 text-[11px]"
+                      >
+                        <strong>{fieldLabelMap.get(k) ?? k}:</strong>{' '}
+                        {typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : String(v)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2 lg:col-span-5">
+                <p className="font-semibold text-ink-strong">
+                  Verificação Privada (LGPD) &amp; Fotos ({photos.length})
+                </p>
+                {item.verification ? (
+                  <div className="rounded-xl border border-hairline bg-surface p-2.5 space-y-1">
+                    <p>
+                      <strong>Documento:</strong>{' '}
+                      {item.verification.document_type?.toUpperCase() || '—'}{' '}
+                      {item.verification.document_number || 'não informado'}
+                    </p>
+                    <p>
+                      <strong>Registro:</strong> {item.verification.registry_code || '—'}
+                    </p>
+                    {item.verification.reviewer_message && (
+                      <p className="text-ink-muted">
+                        <strong>Msg p/ curadoria:</strong> {item.verification.reviewer_message}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-ink-muted">Sem dados de verificação preenchidos.</p>
+                )}
+
+                {photos.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {photos.slice(0, 6).map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        className="relative h-12 w-16 overflow-hidden rounded-lg border border-hairline bg-subtle"
+                      >
+                        <Image src={url} alt={`Foto ${idx + 1}`} fill sizes="64px" className="object-cover" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
@@ -302,6 +420,18 @@ function ListingAdminRow({
                   </select>
                 </div>
                 <div>
+                  <label className="mb-1 block text-[11px] text-ink-muted">Agendamento</label>
+                  <select
+                    value={allowBooking}
+                    onChange={(e) => setAllowBooking(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-hairline bg-surface px-2 text-xs"
+                  >
+                    <option value="">Padrão do plano</option>
+                    <option value="true">Permitido</option>
+                    <option value="false">Bloqueado</option>
+                  </select>
+                </div>
+                <div>
                   <label className="mb-1 block text-[11px] text-ink-muted">Vídeos</label>
                   <select
                     value={allowVideo}
@@ -348,6 +478,37 @@ function ListingAdminRow({
                     <option value="true">Sim</option>
                     <option value="false">Não</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="mt-3 border-t border-hairline pt-2.5">
+                <p className="mb-1.5 text-[11px] text-ink-muted">
+                  Override de modelos de mini-site (deixe desmarcado para seguir o plano):
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {TEMPLATE_OPTIONS.map((tpl) => {
+                    const checked = allowedTemplates.includes(tpl.key);
+                    return (
+                      <label
+                        key={tpl.key}
+                        className="inline-flex items-center gap-1.5 text-xs text-ink-strong cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setAllowedTemplates((prev) =>
+                              e.target.checked
+                                ? Array.from(new Set([...prev, tpl.key]))
+                                : prev.filter((k) => k !== tpl.key)
+                            )
+                          }
+                          className="accent-brand-primary"
+                        />
+                        {tpl.label}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             </details>

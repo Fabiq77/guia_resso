@@ -39,7 +39,45 @@ export type AnalyticsEventType =
   | 'instagram_click'
   | 'coupon_click'
   | 'ad_impression'
-  | 'ad_click';
+  | 'ad_click'
+  | 'booking_click'
+  | 'booking_created'
+  | 'lead_submit';
+
+export type MinisiteTemplate =
+  | 'spotlight_mosaic'
+  | 'editorial_authority'
+  | 'vitrine_showcase';
+
+export interface CategoryThemePalette {
+  hero_bg: string;
+  accent: string;
+  soft_bg: string;
+  border_tint: string;
+}
+
+export interface MinisiteServiceItem {
+  name: string;
+  price?: string;
+  duration?: string;
+  description?: string;
+}
+
+export interface MinisiteFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface MinisiteConfig {
+  tagline?: string;
+  cta_label?: string;
+  address_line?: string;
+  highlights?: string[];
+  services?: MinisiteServiceItem[];
+  faqs?: MinisiteFaqItem[];
+  payment_methods?: string[];
+  show_hours?: boolean;
+}
 
 export interface CategoryFieldDef {
   key: string;
@@ -61,6 +99,8 @@ export interface PlanEntitlements {
   search_boost: number;
   allow_ads: boolean;
   analytics_level: 'basic' | 'full';
+  allow_booking: boolean;
+  allowed_templates: MinisiteTemplate[];
 }
 
 export interface Profile {
@@ -91,6 +131,7 @@ export interface Category {
   seo_description: string | null;
   icon: string | null;
   field_schema: CategoryFieldDef[];
+  theme_palette?: Partial<CategoryThemePalette>;
   sort_order: number;
   active: boolean;
   created_at: string;
@@ -146,9 +187,84 @@ export interface Listing {
   video_urls: string[];
   featured: boolean;
   quality_score: number;
+  minisite_template: MinisiteTemplate;
+  minisite_config: MinisiteConfig;
+  terms_accepted_at: string | null;
   legacy_wp_id: number | null;
   published_at: string | null;
   expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListingVerification {
+  listing_id: string;
+  document_type: 'cpf' | 'cnpj' | null;
+  document_number: string | null;
+  registry_code: string | null;
+  reviewer_message: string | null;
+  submitted_at: string | null;
+  updated_at: string;
+}
+
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface WeeklyAvailabilityDay {
+  enabled: boolean;
+  start: string;
+  end: string;
+  break_start?: string;
+  break_end?: string;
+}
+
+export interface BookingServiceOption {
+  name: string;
+  duration_minutes?: number;
+  price?: string;
+  mode?: 'presencial' | 'online' | 'ambos';
+}
+
+export interface BookingSettings {
+  listing_id: string;
+  enabled: boolean;
+  mode: 'native' | 'external_link';
+  external_url: string | null;
+  slot_duration_minutes: number;
+  buffer_minutes: number;
+  min_notice_hours: number;
+  max_advance_days: number;
+  timezone: string;
+  weekly_availability: Partial<Record<WeekdayKey, WeeklyAvailabilityDay>>;
+  blocked_dates: string[];
+  services: BookingServiceOption[];
+  confirmation_mode: 'manual' | 'auto';
+  instructions: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type BookingStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'cancelled_by_client'
+  | 'cancelled_by_owner'
+  | 'completed'
+  | 'no_show';
+
+export interface Booking {
+  id: string;
+  listing_id: string;
+  service_name: string;
+  service_mode: string;
+  starts_at: string;
+  ends_at: string;
+  client_name: string;
+  client_email: string;
+  client_phone: string;
+  notes: string | null;
+  status: BookingStatus;
+  cancellation_token: string;
+  owner_notes: string | null;
   created_at: string;
   updated_at: string;
 }

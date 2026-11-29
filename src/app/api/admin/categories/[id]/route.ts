@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApi } from '@/lib/auth/admin';
 import { slugify } from '@/lib/utils';
+import { categoryThemePaletteSchema } from '@/lib/validation/entitlements';
 
 const fieldDefSchema = z.object({
   key: z
@@ -27,6 +28,7 @@ const updateCategorySchema = z.object({
   seo_description: z.string().trim().max(260).optional().nullable(),
   icon: z.string().trim().max(40).optional().nullable(),
   field_schema: z.array(fieldDefSchema).default([]),
+  theme_palette: categoryThemePaletteSchema,
   sort_order: z.number().int().min(0).max(999).default(0),
   active: z.boolean().default(true),
 });
@@ -72,6 +74,7 @@ export async function PATCH(
       seo_description: input.seo_description || null,
       icon: input.icon || 'briefcase',
       field_schema: input.field_schema,
+      theme_palette: input.theme_palette ?? {},
       sort_order: input.sort_order,
       active: input.active,
     })

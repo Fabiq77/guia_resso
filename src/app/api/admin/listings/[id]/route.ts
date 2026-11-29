@@ -8,22 +8,8 @@ import {
   sendListingCourtesyPublishedEmail,
   sendListingRejectedEmail,
 } from '@/lib/email/resend';
+import { entitlementOverridesSchema } from '@/lib/validation/entitlements';
 import type { PlanEntitlements } from '@/types/database';
-
-const overridesSchema = z
-  .object({
-    max_photos: z.number().int().min(1).max(50).optional(),
-    allow_video: z.boolean().optional(),
-    max_videos: z.number().int().min(0).max(20).optional(),
-    allow_coupons: z.boolean().optional(),
-    max_coupons: z.number().int().min(0).max(20).optional(),
-    allow_reviews: z.boolean().optional(),
-    verified_badge: z.enum(['standard', 'verified', 'premium']).optional(),
-    search_boost: z.number().int().min(0).max(200).optional(),
-    allow_ads: z.boolean().optional(),
-    analytics_level: z.enum(['basic', 'full']).optional(),
-  })
-  .partial();
 
 const patchSchema = z.object({
   action: z.enum([
@@ -40,11 +26,15 @@ const patchSchema = z.object({
   featured: z.boolean().optional(),
   is_courtesy: z.boolean().optional(),
   courtesy_until: z.string().trim().optional().nullable(),
-  entitlement_overrides: overridesSchema.optional(),
+  entitlement_overrides: entitlementOverridesSchema.optional(),
 });
 
 function toIsoOrNull(raw: string | null | undefined): string | null {
   if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const endOfDay = new Date(`${raw}T23:59:59-03:00`);
+    return Number.isNaN(endOfDay.getTime()) ? null : endOfDay.toISOString();
+  }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString();

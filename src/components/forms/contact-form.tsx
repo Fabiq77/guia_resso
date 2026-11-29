@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { TurnstileWidget } from '@/components/security/turnstile-widget';
 import { Button } from '@/components/ui/button';
 
 interface ContactFormProps {
@@ -21,6 +22,7 @@ export function ContactForm({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
 
@@ -40,6 +42,7 @@ export function ContactForm({
           email,
           phone,
           message,
+          turnstile_token: turnstileToken,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
@@ -132,6 +135,8 @@ export function ContactForm({
           className="w-full rounded-xl border border-hairline bg-canvas/50 p-3.5 text-sm text-ink-strong focus:border-brand-primary focus:bg-surface focus:outline-none"
         />
       </div>
+
+      <TurnstileWidget onToken={setTurnstileToken} />
 
       {status === 'error' && (
         <p className="text-xs font-medium text-status-danger">{feedback}</p>

@@ -37,11 +37,10 @@ export function PricingGrid({ plans }: { plans: Plan[] }) {
             key={key}
             type="button"
             onClick={() => setCycle(key)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
-              cycle === key
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${cycle === key
                 ? 'bg-brand-primary text-white'
                 : 'text-ink-muted hover:text-ink-strong'
-            }`}
+              }`}
           >
             {label}
           </button>
@@ -58,6 +57,10 @@ export function PricingGrid({ plans }: { plans: Plan[] }) {
             ent.allow_video ? `Até ${ent.max_videos} vídeos incorporados` : 'Sem vídeo incorporado',
             ent.allow_coupons ? `Até ${ent.max_coupons} cupons promocionais` : 'Sem publicação de cupons',
             ent.allow_reviews ? 'Reviews verificados com resposta' : 'Reviews somente leitura',
+            ent.allow_booking
+              ? 'Agendamento online integrado no mini-site'
+              : 'Agendamento online: disponível em planos superiores',
+            `${(ent.allowed_templates ?? ['spotlight_mosaic']).length} modelo(s) de mini-site`,
             ent.allow_ads ? 'Prioridade máxima + Ads internos' : `Boost na busca: +${ent.search_boost}`,
             ent.analytics_level === 'full' ? 'Analytics completo de conversão' : 'Métricas básicas',
           ];
@@ -99,14 +102,13 @@ export function PricingGrid({ plans }: { plans: Plan[] }) {
                   ))}
                 </ul>
                 <Link
-                  href="#cadastro-anunciante"
-                  className={`inline-flex h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold transition-colors ${
-                    plan.highlighted
+                  href={`/cadastrar?plano=${encodeURIComponent(plan.slug)}&next=${encodeURIComponent('/painel/anuncio')}`}
+                  className={`inline-flex h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold transition-colors ${plan.highlighted
                       ? 'bg-brand-primary text-white hover:bg-brand-primary-hover'
                       : 'border border-hairline bg-canvas text-ink-strong hover:bg-subtle'
-                  }`}
+                    }`}
                 >
-                  Solicitar curadoria ({plan.name})
+                  Começar com {plan.name}
                 </Link>
               </CardContent>
             </Card>

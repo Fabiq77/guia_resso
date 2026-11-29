@@ -1,25 +1,10 @@
 import Link from 'next/link';
-import {
-  BarChart3,
-  CreditCard,
-  ExternalLink,
-  FileEdit,
-  Image as ImageIcon,
-  LayoutDashboard,
-  LogOut,
-  MessageSquareHeart,
-  ShieldCheck,
-} from 'lucide-react';
+import { ExternalLink, LogOut, ShieldCheck } from 'lucide-react';
+import { PainelNav } from '@/components/painel/painel-nav';
 import { getAuthenticatedProfile } from '@/lib/auth/session';
+import { getAdvertiserWorkspace } from '@/lib/painel/queries';
 
-const NAV_ITEMS = [
-  { href: '/painel', label: 'Visão Geral', icon: LayoutDashboard },
-  { href: '/painel/anuncio', label: 'Meu Anúncio', icon: FileEdit },
-  { href: '/painel/midia', label: 'Fotos & Mídia', icon: ImageIcon },
-  { href: '/painel/assinatura', label: 'Plano & Pagamento', icon: CreditCard },
-  { href: '/painel/avaliacoes', label: 'Avaliações', icon: MessageSquareHeart },
-  { href: '/painel/metricas', label: 'Métricas', icon: BarChart3 },
-];
+export const dynamic = 'force-dynamic';
 
 export default async function PainelLayout({
   children,
@@ -27,6 +12,7 @@ export default async function PainelLayout({
   children: React.ReactNode;
 }>) {
   const { user, profile } = await getAuthenticatedProfile();
+  const { pendingBookingsCount, newMessagesCount } = await getAdvertiserWorkspace(profile.id);
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -78,21 +64,10 @@ export default async function PainelLayout({
 
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-12">
         <aside className="lg:col-span-3">
-          <nav className="flex flex-wrap gap-1.5 rounded-2xl border border-hairline bg-surface p-2.5 lg:flex-col">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-strong transition-colors hover:bg-subtle hover:text-brand-primary"
-                >
-                  <Icon className="h-4 w-4 shrink-0 text-brand-primary" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          <PainelNav
+            pendingBookings={pendingBookingsCount}
+            newMessages={newMessagesCount}
+          />
         </aside>
 
         <main className="min-w-0 lg:col-span-9">{children}</main>

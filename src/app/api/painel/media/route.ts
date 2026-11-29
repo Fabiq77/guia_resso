@@ -194,6 +194,16 @@ export async function DELETE(request: Request) {
     })
     .eq('id', listing.id);
 
+  // Clean up orphaned object in listings-media bucket if owned by this user
+  const marker = '/storage/v1/object/public/listings-media/';
+  const idx = parsed.data.url.indexOf(marker);
+  if (idx !== -1) {
+    const objectPath = decodeURIComponent(parsed.data.url.slice(idx + marker.length));
+    if (objectPath.startsWith(`${user.id}/`)) {
+      await admin.storage.from('listings-media').remove([objectPath]);
+    }
+  }
+
   revalidatePath('/painel');
   revalidatePath('/painel/midia');
   revalidatePath(`/profissional/${listing.slug}`);

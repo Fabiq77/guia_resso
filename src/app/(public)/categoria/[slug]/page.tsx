@@ -4,13 +4,14 @@ import { notFound } from 'next/navigation';
 import { ListingCard } from '@/components/directory/listing-card';
 import { SearchBar } from '@/components/directory/search-bar';
 import { SponsoredSlot } from '@/components/directory/sponsored-slot';
-import { Badge } from '@/components/ui/badge';
+import { SpotlightBanner } from '@/components/directory/spotlight-banner';
 import {
   getActiveCampaigns,
   getCategoriesWithCounts,
   getCategoryBySlug,
   searchListings,
 } from '@/lib/data/repository';
+import { resolveCategoryPalette } from '@/lib/theme/category-palettes';
 import { slugify } from '@/lib/utils';
 
 export async function generateMetadata({
@@ -72,6 +73,10 @@ export default async function CategoryPage({
     ],
   };
 
+  const palette = resolveCategoryPalette(category);
+  const catSpotlightCampaign = categoryCampaigns[0] ?? null;
+  const catSpotlightListing = catSpotlightCampaign?.listing ?? listings[0] ?? null;
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <script
@@ -90,20 +95,30 @@ export default async function CategoryPage({
         / <span className="font-medium text-ink-strong">{category.name}</span>
       </nav>
 
-      <div className="mt-4 max-w-3xl space-y-3">
-        <Badge variant="primary">Categoria Curada</Badge>
-        <h1 className="font-serif text-3xl font-semibold text-ink-strong sm:text-4xl">
-          {category.name}
-        </h1>
-        {category.description && (
-          <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-            {category.description}
-          </p>
-        )}
-      </div>
+      <div
+        className="mt-4 rounded-3xl border p-6 sm:p-8"
+        style={{ backgroundColor: palette.soft_bg, borderColor: palette.border_tint }}
+      >
+        <div className="max-w-3xl space-y-3">
+          <span
+            className="inline-flex rounded-full px-3 py-1 text-xs font-semibold text-white"
+            style={{ backgroundColor: palette.hero_bg }}
+          >
+            Categoria Curada
+          </span>
+          <h1 className="font-serif text-3xl font-semibold text-ink-strong sm:text-4xl">
+            {category.name}
+          </h1>
+          {category.description && (
+            <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
+              {category.description}
+            </p>
+          )}
+        </div>
 
-      <div className="mt-6">
-        <SearchBar categories={allCategories} initialCategory={category.slug} compact />
+        <div className="mt-6">
+          <SearchBar categories={allCategories} initialCategory={category.slug} compact />
+        </div>
       </div>
 
       {cityLinks.size > 0 && (
@@ -121,9 +136,23 @@ export default async function CategoryPage({
         </div>
       )}
 
-      {categoryCampaigns.length > 0 && (
-        <div className="mt-7">
-          <SponsoredSlot campaigns={categoryCampaigns} placement="category_banner" />
+      {catSpotlightListing && (
+        <div className="mt-7 space-y-4">
+          <SpotlightBanner
+            listing={catSpotlightListing}
+            campaignId={catSpotlightCampaign?.campaign_id}
+            eyebrow={
+              catSpotlightCampaign
+                ? `Destaque Patrocinado · ${category.name}`
+                : `Em destaque em ${category.name}`
+            }
+          />
+          {categoryCampaigns.length > 1 && (
+            <SponsoredSlot
+              campaigns={categoryCampaigns.slice(1)}
+              placement="category_banner"
+            />
+          )}
         </div>
       )}
 

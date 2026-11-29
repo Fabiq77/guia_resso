@@ -3,19 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdminApi } from '@/lib/auth/admin';
 import { slugify } from '@/lib/utils';
-
-const entitlementsSchema = z.object({
-  max_photos: z.number().int().min(1).max(50),
-  allow_video: z.boolean(),
-  max_videos: z.number().int().min(0).max(20),
-  allow_coupons: z.boolean(),
-  max_coupons: z.number().int().min(0).max(20),
-  allow_reviews: z.boolean(),
-  verified_badge: z.enum(['standard', 'verified', 'premium']),
-  search_boost: z.number().int().min(0).max(200),
-  allow_ads: z.boolean(),
-  analytics_level: z.enum(['basic', 'full']),
-});
+import { entitlementsSchema } from '@/lib/validation/entitlements';
 
 const planSchema = z.object({
   name: z.string().trim().min(2).max(60),

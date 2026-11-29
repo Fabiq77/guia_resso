@@ -1,5 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
+import { resolveListingOwnerEmail } from '@/lib/auth/admin';
 import { sendListingPublishedEmail } from '@/lib/email/resend';
 import {
   fetchMercadoPagoPayment,
@@ -31,7 +32,9 @@ export async function POST(request: Request) {
     };
 
     const dataId = String(url.searchParams.get('data.id') || body?.data?.id || '');
-    const eventType = String(url.searchParams.get('type') || body?.type || body?.action || 'unknown');
+    const eventType = String(
+      url.searchParams.get('type') || body?.type || body?.action || 'unknown'
+    );
 
     if (!dataId) {
       return NextResponse.json({ ok: false, error: 'Missing data.id' }, { status: 400 });
@@ -46,13 +49,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'Invalid webhook signature' }, { status: 401 });
     }
 
+    let externalRef: string | undefined;
+    let resolvedStatus = 'unknown';
+    let approved = false;
+    let pausedOrCancelled = false;
+    let paidAmountBRL: number | null = null;
+
+    if (eventType.includes('preapproval') || eventType.includes('subscription')) {
+      const pre = await fetchMercadoPagoPreapproval(dataId);
+      externalRef = pre.external_reference;
+      resolvedStatus = pre.status || 'unknown';
+      approved = pre.status === 'authorized';
+      pausedOrCancelled = pre.status === 'paused' || pre.status === 'cancelled';
+    } else {
+      const pay = await fetchMercadoPagoPayment(dataId);
+      externalRef = pay.external_reference;
+      resolvedStatus = pay.status || 'unknown';
+      approved = pay.status === 'approved';
+      pausedOrCancelled = pay.status === 'refunded' || pay.status === 'charged_back';
+      if (typeof pay.transaction_amount === 'number') {
+        paidAmountBRL = pay.transaction_amount;
+      }
+    }
+
     const admin = createAdminClient();
-    const providerEventId = `${eventType}:${dataId}`;
+    const providerEventId = `${eventType}:${dataId}:${resolvedStatus}`;
     const { error: dupErr } = await admin.from('payment_events').insert({
       provider: 'mercadopago',
       provider_event_id: providerEventId,
       event_type: eventType,
-      payload: body as Record<string, unknown>,
+      payload: {
+        ...(body as Record<string, unknown>),
+        resolved_status: resolvedStatus,
+        external_reference: externalRef ?? null,
+      },
     });
 
     if (dupErr) {
@@ -62,22 +92,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: dupErr.message }, { status: 500 });
     }
 
-    let externalRef: string | undefined;
-    let approved = false;
-    let pausedOrCancelled = false;
-
-    if (eventType.includes('preapproval') || eventType.includes('subscription')) {
-      const pre = await fetchMercadoPagoPreapproval(dataId);
-      externalRef = pre.external_reference;
-      approved = pre.status === 'authorized';
-      pausedOrCancelled = pre.status === 'paused' || pre.status === 'cancelled';
-    } else {
-      const pay = await fetchMercadoPagoPayment(dataId);
-      externalRef = pay.external_reference;
-      approved = pay.status === 'approved';
-      pausedOrCancelled = pay.status === 'refunded' || pay.status === 'charged_back';
-    }
-
     const { subId, days } = parseSubscriptionReference(externalRef);
     if (!subId) {
       return NextResponse.json({ ok: true, ignored: true });
@@ -85,12 +99,24 @@ export async function POST(request: Request) {
 
     const { data: sub } = await admin
       .from('subscriptions')
-      .select('id, listing_id, plan_id, profile_id')
+      .select('id, listing_id, plan_id, profile_id, amount_cents')
       .eq('id', subId)
       .maybeSingle();
 
     if (!sub) {
       return NextResponse.json({ ok: true, missing_subscription: true });
+    }
+
+    if (
+      approved &&
+      paidAmountBRL !== null &&
+      sub.amount_cents > 0 &&
+      Math.abs(paidAmountBRL - sub.amount_cents / 100) > 0.05
+    ) {
+      return NextResponse.json(
+        { ok: false, error: 'Payment amount mismatch' },
+        { status: 400 }
+      );
     }
 
     const now = new Date();
@@ -101,6 +127,7 @@ export async function POST(request: Request) {
         .from('subscriptions')
         .update({
           status: 'authorized',
+          mp_external_id: dataId,
           current_period_start: now.toISOString(),
           current_period_end: periodEnd,
         })
@@ -111,24 +138,26 @@ export async function POST(request: Request) {
         .update({
           status: 'published',
           plan_id: sub.plan_id,
+          is_courtesy: false,
           published_at: now.toISOString(),
           expires_at: periodEnd,
         })
         .eq('id', sub.listing_id)
-        .select('slug, title, public_email, profile:profiles(auth_user_id)')
+        .select('slug, title, public_email, profile_id')
         .single();
 
       if (lst) {
         revalidatePath('/');
         revalidatePath('/ache-aqui');
         revalidatePath(`/profissional/${lst.slug}`);
+        revalidatePath('/painel');
+        revalidatePath('/painel/assinatura');
 
-        const prof = Array.isArray(lst.profile) ? lst.profile[0] : lst.profile;
-        let emailTo = lst.public_email || '';
-        if (!emailTo && prof?.auth_user_id) {
-          const { data: u } = await admin.auth.admin.getUserById(prof.auth_user_id);
-          emailTo = u.user?.email || '';
-        }
+        const emailTo = await resolveListingOwnerEmail(
+          admin,
+          lst.profile_id,
+          lst.public_email
+        );
         if (emailTo) {
           const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || url.origin).replace(/\/$/, '');
           await sendListingPublishedEmail({
@@ -143,6 +172,7 @@ export async function POST(request: Request) {
       await admin.from('listings').update({ status: 'paused' }).eq('id', sub.listing_id);
       revalidatePath('/');
       revalidatePath('/ache-aqui');
+      revalidatePath('/painel');
     }
 
     return NextResponse.json({ ok: true });

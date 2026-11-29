@@ -8,7 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { DEFAULT_ENTITLEMENTS } from '@/lib/entitlements';
 import { formatCurrencyBRL } from '@/lib/utils';
-import type { Plan, PlanEntitlements } from '@/types/database';
+import type { MinisiteTemplate, Plan, PlanEntitlements } from '@/types/database';
+
+const TEMPLATE_LABELS: { key: MinisiteTemplate; label: string }[] = [
+  { key: 'spotlight_mosaic', label: 'Mosaico Destaque (Curvo)' },
+  { key: 'editorial_authority', label: 'Editorial Autoridade' },
+  { key: 'vitrine_showcase', label: 'Vitrine Comercial' },
+];
 
 type PlanRow = Plan & { listings_count: number };
 
@@ -165,7 +171,9 @@ export function PlansManager({ plans }: { plans: PlanRow[] }) {
                 </p>
                 <p className="text-xs text-ink-muted">
                   Fotos: {plan.entitlements.max_photos} · Vídeos: {plan.entitlements.max_videos} ·
-                  Cupons: {plan.entitlements.max_coupons} · Boost: {plan.entitlements.search_boost}
+                  Cupons: {plan.entitlements.max_coupons} · Agenda:{' '}
+                  {plan.entitlements.allow_booking ? 'Sim' : 'Não'} · Modelos:{' '}
+                  {(plan.entitlements.allowed_templates ?? ['spotlight_mosaic']).length}
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -445,6 +453,51 @@ export function PlansManager({ plans }: { plans: PlanRow[] }) {
                   />
                   Elegível a Ads
                 </label>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-brand-primary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(entitlements.allow_booking)}
+                    onChange={(e) =>
+                      setEntitlements((p) => ({ ...p, allow_booking: e.target.checked }))
+                    }
+                    className="accent-brand-primary"
+                  />
+                  Permite Agendamento Online
+                </label>
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <p className="mb-2 text-[11px] font-semibold text-ink-muted">
+                  Modelos de Mini-Site liberados
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {TEMPLATE_LABELS.map((tpl) => {
+                    const current = entitlements.allowed_templates ?? ['spotlight_mosaic'];
+                    const checked = current.includes(tpl.key);
+                    return (
+                      <label
+                        key={tpl.key}
+                        className="inline-flex items-center gap-1.5 text-xs text-ink-strong cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? Array.from(new Set([...current, tpl.key]))
+                              : current.filter((k) => k !== tpl.key);
+                            setEntitlements((p) => ({
+                              ...p,
+                              allowed_templates: next.length > 0 ? next : ['spotlight_mosaic'],
+                            }));
+                          }}
+                          className="accent-brand-primary"
+                        />
+                        {tpl.label}
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

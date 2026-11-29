@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { resolveListingOwnerEmail } from '@/lib/auth/admin';
 import { sendNewLeadNotificationEmail } from '@/lib/email/resend';
 import { verifyTurnstileToken } from '@/lib/security/turnstile';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
       email: parsed.data.email,
       phone: parsed.data.phone || null,
       message: parsed.data.message,
+      status: 'new',
     });
 
     if (error) {
@@ -55,12 +57,24 @@ export async function POST(request: Request) {
     if (parsed.data.listing_id) {
       const { data: lst } = await admin
         .from('listings')
-        .select('title, public_email')
+        .select('title, slug, public_email, profile_id')
         .eq('id', parsed.data.listing_id)
         .maybeSingle();
+
       if (lst) {
         contextLabel = `Anúncio: ${lst.title}`;
-        if (lst.public_email) notifyTo = lst.public_email;
+        const ownerEmail = await resolveListingOwnerEmail(
+          admin,
+          lst.profile_id,
+          lst.public_email
+        );
+        if (ownerEmail) notifyTo = ownerEmail;
+
+        await admin.from('analytics_events').insert({
+          listing_id: parsed.data.listing_id,
+          event_type: 'lead_submit',
+          referrer_path: `/profissional/${lst.slug}`,
+        });
       }
     }
 

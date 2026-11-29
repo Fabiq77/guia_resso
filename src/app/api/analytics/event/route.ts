@@ -14,12 +14,46 @@ const eventSchema = z.object({
     'coupon_click',
     'ad_impression',
     'ad_click',
+    'booking_click',
+    'booking_created',
+    'lead_submit',
   ]),
   referrer_path: z.string().max(300).optional().nullable(),
 });
 
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_HITS = 120;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  if (rateBuckets.size > 2000) {
+    for (const [key, val] of rateBuckets.entries()) {
+      if (val.resetAt <= now) rateBuckets.delete(key);
+    }
+  }
+  const current = rateBuckets.get(ip);
+  if (!current || current.resetAt <= now) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return false;
+  }
+  if (current.count >= RATE_MAX_HITS) {
+    return true;
+  }
+  current.count += 1;
+  return false;
+}
+
 export async function POST(request: Request) {
   try {
+    const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const realIp = request.headers.get('x-real-ip')?.trim();
+    const clientIp = forwarded || realIp || 'unknown';
+
+    if (isRateLimited(clientIp)) {
+      return NextResponse.json({ ok: false }, { status: 429 });
+    }
+
     const body = await request.json();
     const parsed = eventSchema.safeParse(body);
     if (!parsed.success) {

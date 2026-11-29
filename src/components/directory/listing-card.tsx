@@ -3,10 +3,16 @@ import Link from 'next/link';
 import { Globe, MapPin, ShieldCheck, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { ListingSummary } from '@/lib/data/repository';
+import { resolveCategoryPalette } from '@/lib/theme/category-palettes';
 
 export function ListingCard({ listing }: { listing: ListingSummary }) {
-  const isOnline = listing.service_mode.includes('online') || listing.service_mode.includes('worldwide');
+  const isOnline =
+    listing.service_mode.includes('online') || listing.service_mode.includes('worldwide');
   const locationLabel = [listing.city, listing.state].filter(Boolean).join(', ');
+  const palette = resolveCategoryPalette({
+    slug: listing.category_slug ?? '',
+    theme_palette: listing.category_palette ?? undefined,
+  });
 
   return (
     <Link
@@ -29,7 +35,10 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
         )}
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {listing.category_name && (
-            <span className="rounded-full bg-canvas/95 px-2.5 py-1 text-[11px] font-medium text-ink-strong shadow-xs">
+            <span
+              className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs"
+              style={{ backgroundColor: palette.hero_bg }}
+            >
               {listing.category_name}
             </span>
           )}
@@ -42,6 +51,20 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
             </Badge>
           </div>
         )}
+
+        {/* Faixa curva sutil na paleta da categoria (estilo referência visual) */}
+        <svg
+          viewBox="0 0 400 22"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-4 w-full"
+        >
+          <path
+            d="M0,14 Q200,0 400,14 L400,22 L0,22 Z"
+            fill={palette.hero_bg}
+            fillOpacity="0.92"
+          />
+        </svg>
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-5">
@@ -59,7 +82,9 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
           </div>
 
           {listing.profession && (
-            <p className="mt-0.5 text-xs font-medium text-brand-primary">{listing.profession}</p>
+            <p className="mt-0.5 text-xs font-medium" style={{ color: palette.hero_bg }}>
+              {listing.profession}
+            </p>
           )}
 
           {listing.short_description && (
@@ -73,7 +98,11 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
               {listing.practice_areas.slice(0, 2).map((area) => (
                 <span
                   key={area}
-                  className="rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-muted"
+                  className="rounded-full px-2.5 py-0.5 text-[11px] font-medium text-ink-strong"
+                  style={{
+                    backgroundColor: palette.soft_bg,
+                    border: `1px solid ${palette.border_tint}`,
+                  }}
                 >
                   {area}
                 </span>

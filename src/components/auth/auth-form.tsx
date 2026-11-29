@@ -12,6 +12,8 @@ interface AuthFormProps {
 }
 
 export function AuthForm({ mode, nextPath = '/painel' }: AuthFormProps) {
+  const safeNextPath =
+    nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/painel';
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -48,7 +50,7 @@ export function AuthForm({ mode, nextPath = '/painel' }: AuthFormProps) {
           password,
           options: {
             data: { full_name: fullName.trim() },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath)}`,
           },
         });
         if (error) {
@@ -56,7 +58,7 @@ export function AuthForm({ mode, nextPath = '/painel' }: AuthFormProps) {
           return;
         }
         if (data.session) {
-          router.push(nextPath);
+          router.push(safeNextPath);
           router.refresh();
           return;
         }
@@ -72,7 +74,7 @@ export function AuthForm({ mode, nextPath = '/painel' }: AuthFormProps) {
         setFeedback({ type: 'err', msg: 'E-mail ou senha inválidos.' });
         return;
       }
-      router.push(nextPath);
+      router.push(safeNextPath);
       router.refresh();
     } catch {
       setFeedback({ type: 'err', msg: 'Erro inesperado ao autenticar.' });
